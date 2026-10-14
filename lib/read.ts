@@ -305,7 +305,7 @@ async function resolveFirstChapterUncached(
   mangaId: string,
 ): Promise<string | null> {
   try {
-    const atsu = await getAtsuMatch(mangaId);
+    const atsu = await getAtsuMatch(mangaId).catch(() => null);
     if (atsu) {
       const scanlator = primaryScanlator(
         atsu.match.manga.scanlators,
@@ -319,9 +319,9 @@ async function resolveFirstChapterUncached(
     const weebFirst = await fetchWeebFirstChapter([
       manga.title,
       ...(manga.altTitles ?? []),
-    ]);
+    ]).catch(() => null);
     if (weebFirst) return weebFirst;
-    const katanaFirst = await fetchKatanaFirstChapter(manga.title);
+    const katanaFirst = await fetchKatanaFirstChapter(manga.title).catch(() => null);
     if (katanaFirst) return katanaFirst;
     const mdRef = await mdRefForManga(manga);
     if (!mdRef) return null;

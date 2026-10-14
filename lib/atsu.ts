@@ -481,7 +481,7 @@ export function chaptersOfScanlator(
 export type AtsuReader = {
   chapterLabel: string;
   chapterNumber: number | null;
-  chapters: { id: string; label: string }[];
+  chapters: { id: string; label: string; number?: number | null }[];
   pages: { id: string; image: string; width?: number; height?: number }[];
   prevHref: string | null;
   nextHref: string | null;
@@ -520,6 +520,7 @@ export async function buildAtsuReader(opts: {
     chapters: groupChapters.map((item) => ({
       id: item.id,
       label: atsuChapterLabel(item),
+      number: item.number,
     })),
     pages: chapter.pages.map((page) => ({
       id: page.id,
@@ -527,7 +528,7 @@ export async function buildAtsuReader(opts: {
       width: page.width,
       height: page.height,
     })),
-    prevHref: prev ? `/read/${opts.mangaId}/${prev.id}` : null,
-    nextHref: next ? `/read/${opts.mangaId}/${next.id}` : null,
+    prevHref: prev ? `/read/${opts.mangaId}/${prev.id}${prev.number != null ? `?chapter=${prev.number}` : ""}` : null,
+    nextHref: next ? `/read/${opts.mangaId}/${next.id}${next.number != null ? `?chapter=${next.number}` : ""}` : null,
   };
 }

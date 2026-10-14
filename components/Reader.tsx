@@ -1211,7 +1211,7 @@ export function Reader({
 
   const nextChapterId = useMemo(() => {
     if (!nextHref) return null;
-    const parts = nextHref.split("/");
+    const parts = nextHref.split("?")[0].split("/");
     return parts[parts.length - 1] ?? null;
   }, [nextHref]);
 
@@ -1225,7 +1225,7 @@ export function Reader({
     if (!nextChapterId || !nearChapterEnd) return;
     const controller = new AbortController();
     fetch(
-      `/api/preload-chapter?mangaId=${encodeURIComponent(mangaId)}&chapterId=${encodeURIComponent(nextChapterId)}`,
+      `/api/preload-chapter?mangaId=${encodeURIComponent(mangaId)}&chapterId=${encodeURIComponent(nextChapterId)}&${nextHref?.split("?")[1] ?? ""}`,
       { signal: controller.signal },
     )
       .then((res) => (res.ok ? res.json() : null))
@@ -1236,7 +1236,7 @@ export function Reader({
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [mangaId, nextChapterId, nearChapterEnd]);
+  }, [mangaId, nextChapterId, nextHref, nearChapterEnd]);
 
   const pageFit = isMobile ? "width" : settings.fit;
 
@@ -1427,7 +1427,7 @@ export function Reader({
                     return (
                       <Link
                         key={chapter.id}
-                        href={`/read/${mangaId}/${chapter.id}`}
+                        href={`/read/${mangaId}/${chapter.id}${chapter.number != null ? `?chapter=${chapter.number}` : ""}`}
                         prefetch={false}
                         data-active={isActive}
                         onClick={() => {

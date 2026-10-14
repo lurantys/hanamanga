@@ -286,7 +286,7 @@ export function AtsuChapterList({
                 className="group relative flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-zinc-900/60 px-4 py-3 sm:backdrop-blur-xl transition-colors duration-200 hover:border-white/25"
               >
                 <Link
-                  href={`/read/${mangaId}/${chapter.id}`}
+                  href={`/read/${mangaId}/${chapter.id}${chapter.number != null ? `?chapter=${chapter.number}` : ""}`}
                   prefetch={false}
                   aria-label={`Read ${atsuChapterLabel(chapter)}`}
                   className={`absolute inset-0 rounded-xl ${focusRing}`}

@@ -6,11 +6,10 @@ import { truncate } from "@/lib/mangadex";
 
 type ReadPageProps = {
   params: Promise<{ mangaId: string; chapterId: string }>;
+  searchParams: Promise<{ chapter?: string | string[] }>;
 };
 
-// Reader content is public and its provider data is cached for five minutes.
-// ISR also keeps MangaDex's temporary image assignment well inside its
-// ~15-minute validity window while avoiding a Function render per page view.
+// Provider data remains cached for five minutes; chapter hints are read per request.
 export const revalidate = 300;
 export const generateStaticParams = async () => [];
 
@@ -29,9 +28,12 @@ export async function generateMetadata({
   }
 }
 
-export default async function ReadPage({ params }: ReadPageProps) {
+export default async function ReadPage({ params, searchParams }: ReadPageProps) {
   const { mangaId, chapterId } = await params;
-  const props = await buildReaderProps(mangaId, chapterId);
+  const { chapter } = await searchParams;
+  const chapterNumber = typeof chapter === "string" && chapter.trim() !== ""
+    ? Number(chapter) : undefined;
+  const props = await buildReaderProps(mangaId, chapterId, chapterNumber);
   return (
     <Reader
       key={`${props.mangaId}/${props.currentChapterId}`}

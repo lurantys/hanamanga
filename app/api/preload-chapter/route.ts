@@ -16,7 +16,9 @@ export async function GET(request: Request) {
   try {
     // Catalog IDs do not identify the chapter provider. Resolve the same
     // source as the reader and warm its props cache for the next navigation.
-    const data = await buildReaderProps(mangaId, chapterId);
+    const chapter = searchParams.get("chapter");
+    const chapterNumber = chapter?.trim() ? Number(chapter) : undefined;
+    const data = await buildReaderProps(mangaId, chapterId, chapterNumber);
     return NextResponse.json(
       { pages: data.pages.slice(0, 3).map((page) => page.image) },
       { headers },

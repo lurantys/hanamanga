@@ -31,6 +31,7 @@ export type ReaderPage = {
 export type ReaderChapter = {
   id: string;
   label: string;
+  number?: number | null;
 };
 
 export type ReaderProps = {
@@ -68,32 +69,34 @@ function mdChapterNumber(chapter: Chapter): number | null {
 export async function buildReaderProps(
   mangaId: string,
   chapterId: string,
+  chapterNumber?: number,
 ): Promise<ReaderProps> {
-  return cachedReaderProps(mangaId, chapterId);
+  return cachedReaderProps(mangaId, chapterId, chapterNumber);
 }
 
 const cachedReaderProps = unstable_cache(
-  async (mangaId: string, chapterId: string): Promise<ReaderProps> => {
-    return buildReaderPropsUncached(mangaId, chapterId);
+  async (mangaId: string, chapterId: string, chapterNumber?: number): Promise<ReaderProps> => {
+    return buildReaderPropsUncached(mangaId, chapterId, chapterNumber);
   },
-  // v3: MangaDex pages are served directly from their assigned image host.
   // Keep the cached assignment well inside its ~15 minute validity window.
-  ["reader-props-v3"],
+  ["reader-props-v4"],
   { revalidate: 300 },
 );
 
 async function buildReaderPropsUncached(
   mangaId: string,
   chapterId: string,
+  chapterNumber?: number,
 ): Promise<ReaderProps> {
   const { source, ref } = parseMangaId(mangaId);
 
   let manga;
+  let providerFailed = false;
   let atsuMatchData: Awaited<ReturnType<typeof getAtsuMatch>>;
   try {
     [manga, atsuMatchData] = await Promise.all([
       fetchCatalogMangaWithFallback(mangaId, { withStats: false }),
-      getAtsuMatch(mangaId),
+      getAtsuMatch(mangaId).catch(() => { providerFailed = true; return null; }),
     ]);
   } catch (error) {
     if (isNotFoundError(error)) notFound();
@@ -101,6 +104,8 @@ async function buildReaderPropsUncached(
   }
   const atsuMatch = atsuMatchData?.match ?? null;
   const atsuChapters = atsuMatchData?.chapters ?? [];
+  let targetNumber = atsuChapters.find((chapter) => chapter.id === chapterId)?.number
+    ?? (typeof chapterNumber === "number" && Number.isFinite(chapterNumber) ? chapterNumber : null);
 
   if (atsuMatch) {
     try {
@@ -126,11 +131,9 @@ if (atsuReader && atsuReader.pages.length > 0) {
          };
        }
     } catch {
-      // fall through to other sources
+      providerFailed = true;
     }
   }
-
-  if (source === "atsu") notFound();
 
   // Native provider chapters need no MangaDex title match. Resolve that only
   // for legacy IDs or the final MangaDex fallback, not before image fetching.
@@ -154,16 +157,21 @@ if (atsuReader && atsuReader.pages.length > 0) {
     if (lookup.manga && lookup.chapters.length > 0) {
       let current =
         lookup.chapters.find((chapter) => chapter.id === chapterId) ?? null;
-      if (!current) {
+      if (!current && targetNumber !== null) {
+        current = lookup.chapters.find((chapter) => chapter.number === targetNumber) ?? null;
+      }
+      if (!current && targetNumber === null) {
         const mdRef = await resolveMdRef();
         if (mdRef) current = await resolveWeebLegacyChapter(
           lookup.chapters, mdRef, chapterId,
         );
       }
       if (current) {
+        targetNumber = current.number;
         const pages = await fetchWeebPages(current.url).catch(
           () => [] as string[],
         );
+        if (!pages.length) providerFailed = true;
         if (pages.length > 0) {
           const index = lookup.chapters.indexOf(current);
           const prev = index > 0 ? lookup.chapters[index - 1] : null;
@@ -187,7 +195,7 @@ prevHref: prev ? `/read/${manga.id}/${prev.id}` : null,
       }
     }
   } catch {
-    // WeebCentral unavailable — fall through to MangaKatana.
+    providerFailed = true;
   }
 
 if (weebReader) {
@@ -221,16 +229,21 @@ if (weebReader) {
     if (lookup.manga && lookup.chapters.length > 0) {
       let current =
         lookup.chapters.find((chapter) => chapter.id === chapterId) ?? null;
-      if (!current) {
+      if (!current && targetNumber !== null) {
+        current = lookup.chapters.find((chapter) => chapter.number === targetNumber) ?? null;
+      }
+      if (!current && targetNumber === null) {
         const mdRef = await resolveMdRef();
         if (mdRef) current = await resolveLegacyChapter(
           lookup.chapters, mdRef, chapterId,
         );
       }
       if (current) {
+        targetNumber = current.number;
         const pages = await fetchKatanaPages(lookup.manga, current).catch(
           () => [] as string[],
         );
+        if (!pages.length) providerFailed = true;
         if (pages.length > 0) {
           const index = lookup.chapters.indexOf(current);
           const prev = index > 0 ? lookup.chapters[index - 1] : null;
@@ -254,7 +267,7 @@ prevHref: prev ? `/read/${manga.id}/${prev.id}` : null,
       }
     }
   } catch {
-    // MangaKatana unavailable — fall through to MangaDex.
+    providerFailed = true;
   }
 
 if (katanaReader) {
@@ -274,26 +287,32 @@ if (katanaReader) {
    }
 
   const mdRef = await resolveMdRef();
-  if (!mdRef) notFound();
+  const unavailable = () => {
+    if (providerFailed || targetNumber !== null) {
+      throw new Error("Chapter providers are unavailable. Please try again shortly.");
+    }
+    notFound();
+  };
+  if (!mdRef) return unavailable();
   let feed;
-  let reader;
   try {
-    [feed, reader] = await Promise.all([
-      getMdFeed(mdRef),
-      fetchChapterReader(chapterId),
-    ]);
+    feed = await getMdFeed(mdRef);
   } catch (error) {
     if (isNotFoundError(error)) notFound();
     throw error;
   }
 
-  const currentIndex = feed.data.findIndex((item) => item.id === chapterId);
-  if (currentIndex === -1) notFound();
+  let currentIndex = feed.data.findIndex((item) => item.id === chapterId);
+  if (currentIndex === -1 && targetNumber !== null) {
+    currentIndex = feed.data.findIndex((item) => mdChapterNumber(item) === targetNumber && !item.externalUrl);
+  }
+  if (currentIndex === -1) return unavailable();
   const mdChapter = feed.data[currentIndex];
 
   if (mdChapter.externalUrl) {
     redirect(mdChapter.externalUrl);
   }
+  const reader = await fetchChapterReader(mdChapter.id);
 
   const prev = currentIndex > 0 ? feed.data[currentIndex - 1] : null;
   const next =
@@ -306,7 +325,7 @@ return {
      mangaHref: `/manga/${manga.id}`,
      chapterLabel: mdChapterLabel(mdChapter),
      chapterNumber: mdChapterNumber(mdChapter),
-     currentChapterId: chapterId,
+     currentChapterId: mdChapter.id,
      chapters: feed.data.map((item) => ({
        id: item.id,
        label: mdChapterLabel(item),

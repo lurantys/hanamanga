@@ -71,10 +71,11 @@ export function ReadNowButton({
 
   const targetMangaId = isContinue ? progress?.mangaId || mangaId : mangaId;
   const targetChapterId = isContinue ? progress?.chapterId : target?.id;
+  const targetNumber = chapters.find((chapter) => chapter.id === targetChapterId)?.number;
 
   return (
     <Link
-      href={`/read/${targetMangaId}/${targetChapterId}`}
+      href={`/read/${targetMangaId}/${targetChapterId}${targetNumber != null ? `?chapter=${targetNumber}` : ""}`}
       className={ctaPrimary}
     >
       <BookOpenIcon />

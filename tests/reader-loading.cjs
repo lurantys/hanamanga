@@ -18,33 +18,60 @@ function load(file, mocks) {
 }
 const cache = { unstable_cache: (fn) => fn };
 const chapter = { id: 'native-1', label: 'Chapter 1', number: 1, url: 'https://provider/chapter-1' };
-function scenario({ weeb = true, legacy = false } = {}) {
+function scenario({ weeb = true, legacy = false, atsu = false, atsuDown = false, hint, weebDown = false, katanaDown = false } = {}) {
   let matches = 0, legacyRef;
   const mocks = {
     'next/cache': cache,
     'next/navigation': { notFound: () => { throw new Error('not found'); }, redirect: () => { throw new Error('redirect'); } },
     '@/lib/source': { parseMangaId: () => ({ source: 'al', ref: '1' }) },
     '@/lib/catalog': { fetchCatalogMangaWithFallback: async () => ({ id: 'al:1', title: 'Title' }), isNotFoundError: () => false },
-    '@/lib/atsu': { buildAtsuReader: async () => null },
-    '@/lib/mangadex': {},
+    '@/lib/atsu': { buildAtsuReader: async () => { throw new Error('provider outage'); } },
+    '@/lib/mangadex': {
+      fetchChapterReader: async (id) => {
+        assert.equal(id, 'md-chapter', 'MangaDex must receive its own chapter ID');
+        return { pages: ['page.jpg'], baseUrl: 'https://md', hash: 'hash' };
+      },
+      chapterPageUrl: () => 'https://md/page.jpg',
+    },
     '@/lib/read': {
-      getAtsuMatch: async () => null,
+      getAtsuMatch: async () => {
+        if (atsuDown) throw new Error('provider outage');
+        return atsu ? { match: { manga: { id: 'atsu-manga' } }, chapters: [{ id: 'atsu-chapter', number: 1 }] } : null;
+      },
       getWeebLookup: async () => ({ manga: weeb ? {} : null, chapters: weeb ? [chapter] : [] }),
       getKatanaLookup: async () => ({ manga: {}, chapters: [chapter] }),
       mdRefForManga: async () => { matches++; return 'md-uuid'; },
+      getMdFeed: async () => ({ data: [{ id: 'md-chapter', chapter: '1' }] }),
     },
     '@/lib/weebcentral': {
-      fetchWeebPages: async () => ['https://provider/page.jpg'],
+      fetchWeebPages: async () => { if (weebDown) throw new Error('outage'); return ['https://provider/page.jpg']; },
       resolveWeebLegacyChapter: async (_chapters, ref) => { legacyRef = ref; return chapter; },
     },
     '@/lib/mangakatana': {
-      fetchKatanaPages: async () => ['https://provider/page.jpg'],
+      fetchKatanaPages: async () => { if (katanaDown) throw new Error('outage'); return ['https://provider/page.jpg']; },
       resolveLegacyChapter: async (_chapters, ref) => { legacyRef = ref; return chapter; },
     },
   };
-  return { run: () => load('lib/reader-data.ts', mocks).buildReaderProps('al:1', legacy ? 'old-uuid' : chapter.id), counts: () => ({ matches, legacyRef }) };
+  return { run: () => load('lib/reader-data.ts', mocks).buildReaderProps('al:1', atsu || atsuDown ? 'atsu-chapter' : legacy ? 'old-uuid' : chapter.id, hint), counts: () => ({ matches, legacyRef }) };
 }
 (async () => {
+  for (const options of [
+    { atsu: true },
+    { atsu: true, weebDown: true },
+    { atsuDown: true, hint: 1 },
+    { atsuDown: true, hint: 1, weebDown: true },
+  ]) {
+    const fallback = scenario(options);
+    const data = await fallback.run();
+    assert.equal(data.currentChapterId, 'native-1');
+    assert.equal(data.pages.length, 1);
+    assert.equal(fallback.counts().matches, 0, 'known chapter numbers should not need legacy ID lookup');
+  }
+  const mdFallback = await scenario({ atsu: true, weebDown: true, katanaDown: true }).run();
+  assert.equal(mdFallback.currentChapterId, 'md-chapter');
+  assert.equal(mdFallback.pages[0].image, 'https://md/page.jpg');
+  await assert.rejects(scenario({ atsuDown: true, hint: 999 }).run(), /providers are unavailable/,
+    'never substitute a different chapter when the requested number is absent');
   for (const weeb of [true, false]) {
     const native = scenario({ weeb });
     const data = await native.run();

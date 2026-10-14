@@ -24,7 +24,6 @@ import { matchToMangaDex } from "./integrations";
 import { fetchAniListList } from "./anilist";
 import {
   fetchKatanaChapters,
-  fetchKatanaFirstChapter,
   findKatanaManga,
   type KatanaChapter,
   type KatanaManga,
@@ -203,7 +202,7 @@ const cachedAtsuMatch = unstable_cache(
       return null;
     }
   },
-  ["resolve-atsu-match"],
+  ["resolve-atsu-match-v2"],
   { revalidate: SOURCE_REVALIDATE },
 );
 
@@ -215,17 +214,18 @@ export type KatanaLookup = {
 };
 
 const cachedKatanaLookup = unstable_cache(
-  async (title: string): Promise<KatanaLookup> => {
-    const manga = await findKatanaManga(title);
+  async (title: string, altTitles: string[]): Promise<KatanaLookup> => {
+    const manga = await findKatanaManga(title, altTitles);
     if (!manga) return { manga: null, chapters: [] };
     const chapters = await fetchKatanaChapters(manga);
     return { manga, chapters };
   },
-  ["resolve-katana-lookup"],
+  ["resolve-katana-lookup-v2"],
   { revalidate: SOURCE_REVALIDATE },
 );
 
-export const getKatanaLookup = cache((title: string) => cachedKatanaLookup(title));
+export const getKatanaLookup = cache((manga: { title: string; altTitles?: string[] }) =>
+  cachedKatanaLookup(manga.title, manga.altTitles ?? []));
 
 export type WeebLookup = {
   manga: WeebManga | null;
@@ -237,7 +237,7 @@ const cachedWeebLookup = unstable_cache(
     const lookup = await getWeebLookupData([title, ...altTitles]);
     return { manga: lookup.manga, chapters: lookup.chapters };
   },
-  ["resolve-weeb-lookup"],
+  ["resolve-weeb-lookup-v2"],
   { revalidate: SOURCE_REVALIDATE },
 );
 
@@ -286,7 +286,7 @@ const cachedMdRefForManga = unstable_cache(
       return null;
     }
   },
-  ["resolve-md-ref"],
+  ["resolve-md-ref-v2"],
   { revalidate: 3600 },
 );
 
@@ -321,7 +321,7 @@ async function resolveFirstChapterUncached(
       ...(manga.altTitles ?? []),
     ]).catch(() => null);
     if (weebFirst) return weebFirst;
-    const katanaFirst = await fetchKatanaFirstChapter(manga.title).catch(() => null);
+    const katanaFirst = await getKatanaLookup(manga).then((lookup) => lookup.chapters[0]?.id ?? null).catch(() => null);
     if (katanaFirst) return katanaFirst;
     const mdRef = await mdRefForManga(manga);
     if (!mdRef) return null;
@@ -336,7 +336,7 @@ async function resolveFirstChapterUncached(
 
 const cachedFirstChapter = unstable_cache(
   (mangaId: string) => resolveFirstChapterUncached(mangaId),
-  ["resolve-first-chapter"],
+  ["resolve-first-chapter-v2"],
   { revalidate: SOURCE_REVALIDATE },
 );
 

@@ -1,5 +1,5 @@
 import { fetchFeed, type Chapter } from "./mangadex";
-import { normalizeTitleKey, titleHits } from "./title";
+import { normalizeTitleKey, sameTitle } from "./title";
 
 const BASE = "https://mangakatana.com";
 const USER_AGENT =
@@ -23,6 +23,7 @@ export type KatanaManga = {
   slug: string;
   url: string;
   title: string;
+  altTitles?: string[];
 };
 
 export type KatanaChapter = {
@@ -48,17 +49,28 @@ async function katanaGet(url: string): Promise<string> {
     return cached.promise as Promise<string>;
   }
   const promise = (async () => {
-    const res = await fetch(url, {
-      headers: { "User-Agent": USER_AGENT },
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!res.ok) {
-      throw new MangaKatanaError(
-        `MangaKatana request failed: ${res.status} ${res.statusText}`,
-        res.status,
-      );
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt) await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
+      const res = await fetch(url, {
+        headers: { "User-Agent": USER_AGENT },
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!res.ok) {
+        throw new MangaKatanaError(
+          `MangaKatana request failed: ${res.status} ${res.statusText}`,
+          res.status,
+        );
+      }
+      const html = await res.text();
+      if (!html.trim()) continue;
+      // Searches can redirect directly to a series; reuse that response for its chapter list.
+      const canonical = html.match(/<link\s+rel="canonical"\s+href="(https:\/\/mangakatana\.com\/manga\/[^"?#]+)"/i)?.[1];
+      if (canonical) cacheStore.set(canonical, {
+        expires: Date.now() + CACHE_TTL, promise: Promise.resolve(html),
+      });
+      return html;
     }
-    return res.text();
+    throw new MangaKatanaError("MangaKatana returned an empty response", 503);
   })();
   cacheStore.set(url, { expires: Date.now() + CACHE_TTL, promise });
   try {
@@ -89,9 +101,19 @@ export async function searchKatanaManga(title: string): Promise<KatanaManga[]> {
   const html = await katanaGet(
     `${BASE}/?search=${encodeURIComponent(title.trim())}`,
   );
+  const canonical = html.match(/<link\s+rel="canonical"\s+href="([^"]+)"/i)?.[1];
+  const heading = html.match(/<h1\s+class="heading">([\s\S]*?)<\/h1>/i)?.[1];
+  const series = canonical ? parseMangaUrl(canonical) : null;
+  if (series && heading) {
+    const aliases = html.match(/<div\s+class="alt_name">([\s\S]*?)<\/div>/i)?.[1];
+    return [{ ...series, url: canonical!, title: decodeEntities(heading).trim(),
+      altTitles: aliases ? decodeEntities(aliases).split(";").map((title) => title.trim()) : [],
+    }];
+  }
   const countMatch = html.match(/Search results \((\d+)\)/);
   const limit = countMatch ? Number(countMatch[1]) : null;
-  if (limit === 0) return [];
+  // Never interpret recommendations on a series/error page as search results.
+  if (limit === null || limit === 0) return [];
 
   const results: KatanaManga[] = [];
   for (const block of html.matchAll(/<h3 class="title">([\s\S]*?)<\/h3>/g)) {
@@ -113,9 +135,16 @@ export async function searchKatanaManga(title: string): Promise<KatanaManga[]> {
 
 export async function findKatanaManga(
   title: string,
+  altTitles: string[] = [],
 ): Promise<KatanaManga | null> {
-  const results = await searchKatanaManga(title);
-  return results.find((candidate) => titleHits(title, [candidate.title])) ?? null;
+  const titles = [...new Set([title, ...altTitles].filter(Boolean))];
+  for (const query of titles.slice(0, 4)) {
+    const results = await searchKatanaManga(query);
+    const matches = results.filter((candidate) => sameTitle(titles, [candidate.title, ...(candidate.altTitles ?? [])]));
+    if (matches.length === 1) return matches[0];
+    if (matches.length > 1) return null;
+  }
+  return null;
 }
 
 function katanaChapterTitle(label: string, number: number | null): string | null {

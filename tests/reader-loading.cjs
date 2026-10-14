@@ -55,6 +55,34 @@ function scenario({ weeb = true, legacy = false, atsu = false, atsuDown = false,
   return { run: () => load('lib/reader-data.ts', mocks).buildReaderProps('al:1', atsu || atsuDown ? 'atsu-chapter' : legacy ? 'old-uuid' : chapter.id, hint), counts: () => ({ matches, legacyRef }) };
 }
 (async () => {
+  const titleMatching = load('lib/title.ts', {});
+  assert.equal(titleMatching.sameTitle(['One Piece'], ['One Piece Episode Ace']), false);
+  assert.equal(titleMatching.sameTitle(['Demon Slayer: Kimetsu no Yaiba', 'Kimetsu no Yaiba'], ['Kimetsu no Yaiba']), true);
+  assert.equal(titleMatching.sameTitle(['Kimetsu no Yaiba'], ['Kimetsu no Yaiba: Tomioka Giyuu Gaiden']), false);
+  const originalFetch = global.fetch;
+  try {
+    let calls = 0;
+    global.fetch = async () => {
+      calls++;
+      if (calls === 1) return new Response('');
+      return new Response(`<link rel="canonical" href="https://mangakatana.com/manga/kimetsu-no-yaiba.16355" />
+        <h1 class="heading">Kimetsu no Yaiba</h1>
+        <div class="alt_name">Demon Slayer: Kimetsu no Yaiba ; 鬼滅の刃</div>
+        <h3 class="title"><a href="https://mangakatana.com/manga/gaiden.22558">Kimetsu no Yaiba: Tomioka Giyuu Gaiden</a></h3>
+        <div class="chapters"><table><tr><a href="https://mangakatana.com/manga/kimetsu-no-yaiba.16355/c1">Chapter 1: Cruelty</a><div class="update_time">2020-01-01</div></tr></table>`);
+    };
+    const katana = load('lib/mangakatana.ts', { './title': titleMatching, './mangadex': {} });
+    const manga = await katana.findKatanaManga('Demon Slayer: Kimetsu no Yaiba');
+    assert.equal(manga.id, 16355, 'redirected searches must use the series itself, never related manga');
+    const chapters = await katana.fetchKatanaChapters(manga);
+    assert.equal(chapters[0].label, 'Chapter 1: Cruelty');
+    assert.equal(calls, 2, 'retry empty responses and reuse the redirected series response');
+    global.fetch = async () => new Response('<h3 class="title"><a href="https://mangakatana.com/manga/one-piece.49">One Piece</a></h3>');
+    const unrelatedPage = load('lib/mangakatana.ts', { './title': titleMatching, './mangadex': {} });
+    assert.deepEqual(await unrelatedPage.searchKatanaManga('One Piece'), [], 'recommendations are not search results');
+  } finally {
+    global.fetch = originalFetch;
+  }
   for (const options of [
     { atsu: true },
     { atsu: true, weebDown: true },

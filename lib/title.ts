@@ -32,3 +32,12 @@ export function titleHits(
   }
   return false;
 }
+
+export function sameTitle(
+  titles: readonly (string | null | undefined)[],
+  candidates: readonly (string | null | undefined)[],
+): boolean {
+  const keys = new Set(titles.filter((title): title is string => Boolean(title))
+    .map(normalizeTitleKey).filter(Boolean));
+  return candidates.some((title) => Boolean(title && keys.has(normalizeTitleKey(title))));
+}

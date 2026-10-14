@@ -1,5 +1,6 @@
 import { fetchSearch, type Manga } from "./mangadex";
-import { normalizeTitleKey, titleHits } from "./title";export type ImportItem = {
+import { normalizeTitleKey, sameTitle } from "./title";
+export type ImportItem = {
   title: string;
   altTitles?: string[];
   progress?: number;
@@ -22,12 +23,12 @@ export async function matchToMangaDex(item: ImportItem): Promise<Manga | null> {
   try {
     const { data } = await fetchSearch(query, 24, 60);
     let best: Manga | null = null;
-    let bestScore = 0;
+    let bestScore = -1;
     for (const manga of data) {
       const candidates = [manga.title, ...(manga.altTitles ?? [])];
       for (const needle of needles) {
         if (!needle) continue;
-        const hits = titleHits(needle, candidates);
+        const hits = sameTitle([needle], candidates);
         if (hits && (manga.follows ?? 0) > bestScore) {
           best = manga;
           bestScore = manga.follows ?? 0;

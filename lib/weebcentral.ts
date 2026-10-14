@@ -1,5 +1,5 @@
 import { fetchFeed, type Chapter } from "./mangadex";
-import { normalizeTitleKey, titleHits } from "./title";
+import { normalizeTitleKey, sameTitle } from "./title";
 
 const BASE = "https://weebcentral.com";
 const USER_AGENT =
@@ -131,14 +131,9 @@ export async function findWeebManga(titles: string[]): Promise<WeebManga | null>
     if (i > 0) await sleep(LOOKUP_PACE_MS);
     const results = await searchWeebManga(variants[i]);
     if (!results.length) continue;
-    const key = normalizeTitleKey(variants[i]);
-    const exact = results.find(
-      (candidate) => normalizeTitleKey(candidate.title) === key,
-    );
-    const matched =
-      exact ??
-      results.find((candidate) => titleHits(variants[i], [candidate.title]));
-    if (matched) return matched;
+    const matches = results.filter((candidate) => sameTitle(titles, [candidate.title]));
+    if (matches.length === 1) return matches[0];
+    if (matches.length > 1) return null;
   }
   return null;
 }

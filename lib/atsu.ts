@@ -1,4 +1,4 @@
-import { titleHits } from "./title";
+import { sameTitle } from "./title";
 
 const ATSU_API = "https://atsu.moe";
 export const ATSU_CDN = "https://cdn.atsu.moe";
@@ -430,12 +430,13 @@ export async function findAtsuManga(opts: {
         );
       });
       if (matched) return { manga, matchedByLink: true };
-    } else if (titleHits(opts.title, [candidate.title, candidate.englishTitle])) {
+    } else if (sameTitle([opts.title], [candidate.title, candidate.englishTitle])) {
       return { manga, matchedByLink: false };
     }
   }
 
-  if (!hasLinks || !titleHits(opts.title, [candidates[0].title, candidates[0].englishTitle])) return null;
+  // Conflicting catalog IDs must not be overridden by a similar title.
+  if (hasLinks || !sameTitle([opts.title], [candidates[0].title, candidates[0].englishTitle])) return null;
   try {
     const manga = await fetchAtsuManga(candidates[0].id);
     if ((manga.medium ?? "").toLowerCase() === "novel") return null;

@@ -136,7 +136,7 @@ export default async function MangaPage({ params }: MangaPageProps) {
   if (!usableAtsu) {
     const [weebResult, katanaResult] = await Promise.all([
       getWeebLookup(manga).catch(() => null),
-      getKatanaLookup(manga.title).catch(() => null),
+      getKatanaLookup(manga).catch(() => null),
     ]);
     weebChapters = weebResult?.chapters.map(toWeebCatalogChapter) ?? [];
     katanaChapters = katanaResult?.chapters.map(toCatalogChapter) ?? [];

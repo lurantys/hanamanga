@@ -79,7 +79,7 @@ const cachedReaderProps = unstable_cache(
     return buildReaderPropsUncached(mangaId, chapterId, chapterNumber);
   },
   // Keep the cached assignment well inside its ~15 minute validity window.
-  ["reader-props-v4"],
+  ["reader-props-v5"],
   { revalidate: 300 },
 );
 
@@ -225,7 +225,7 @@ if (weebReader) {
   } | null = null;
 
   try {
-    const lookup = await getKatanaLookup(manga.title);
+    const lookup = await getKatanaLookup(manga);
     if (lookup.manga && lookup.chapters.length > 0) {
       let current =
         lookup.chapters.find((chapter) => chapter.id === chapterId) ?? null;

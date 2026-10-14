@@ -10,8 +10,7 @@ type ReadPageProps = {
 };
 
 // Provider data remains cached for five minutes; chapter hints are read per request.
-export const revalidate = 300;
-export const generateStaticParams = async () => [];
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,

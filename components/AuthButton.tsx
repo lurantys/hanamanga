@@ -6,11 +6,14 @@ import { useAuth } from "@/lib/auth";
 import { useProviderAvatar } from "@/lib/use-provider-avatar";
 import { SignInIcon } from "@/components/AuthIcons";
 import { focusRing } from "@/lib/ui";
+import { ACCOUNT_MAINTENANCE } from "@/lib/account-status";
 
 const authChip =
   "flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-zinc-900/80 text-zinc-200 transition-colors duration-200 hover:border-white/40 hover:bg-zinc-800/80 hover:text-white";
 
 export function AuthButton() {
+  if (ACCOUNT_MAINTENANCE) return null;
+
   const { user, loading } = useAuth();
   const avatar = useProviderAvatar(user?.id ?? null);
 

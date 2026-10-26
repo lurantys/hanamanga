@@ -9,6 +9,7 @@ import { useProviderAvatar } from "@/lib/use-provider-avatar";
 import { focusRing } from "@/lib/ui";
 import { BrowseIcon, LibraryIcon, SearchIcon } from "./icons";
 import { SignInIcon } from "./AuthIcons";
+import { ACCOUNT_MAINTENANCE } from "@/lib/account-status";
 
 export function MobileTabBar() {
   const pathname = usePathname();
@@ -61,7 +62,7 @@ export function MobileTabBar() {
   const isAccount =
     pathname.startsWith("/account") || pathname.startsWith("/login");
 
-  const activeIndex = isHome ? 0 : isBrowse ? 1 : isSearch ? 2 : isLibrary ? 3 : 4;
+  const activeIndex = isHome ? 0 : isBrowse ? 1 : isSearch ? 2 : isLibrary ? 3 : 0;
 
   return (
     <nav
@@ -242,7 +243,7 @@ export function MobileTabBar() {
         </Link>
 
         {/* Account / Login */}
-        {loading ? (
+        {!ACCOUNT_MAINTENANCE && (loading ? (
           <span
             className="relative z-10 flex h-[50px] w-[50px] items-center justify-center rounded-full"
             aria-hidden
@@ -334,7 +335,7 @@ export function MobileTabBar() {
               <SignInIcon className="h-[22px] w-[22px]" />
             </span>
           </Link>
-        )}
+        ))}
       </div>
     </nav>
   );

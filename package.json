@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node tests/home-state.cjs && node tests/reader-loading.cjs && node tests/usage-routing.cjs",
+    "test": "node tests/home-state.cjs && node tests/reader-loading.cjs && node tests/usage-routing.cjs && node tests/atsu-image-proxy.cjs",
     "test:loading-ui": "node tests/loading-ui.cjs"
   },
   "dependencies": {

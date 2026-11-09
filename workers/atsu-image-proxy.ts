@@ -5,13 +5,39 @@ interface WorkerExecutionContext {
 declare const caches: CacheStorage & { default: Cache };
 
 const ATSU_CDN = "https://cdn.atsu.moe";
+const VERCEL_IMAGE_PROXY = "https://hanamanga.online/api/atsu-image";
 const ALLOWED_PATH = /^\/static\/(pages|posters)\/[A-Za-z0-9._\-/]+$/;
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 const IMAGE_CACHE_CONTROL =
   "public, max-age=31536000, s-maxage=31536000, immutable";
 
 function jsonError(message: string, status: number): Response {
-  return Response.json({ error: message }, { status });
+  return Response.json({ error: message }, {
+    status,
+    headers: { "Cache-Control": "no-store" },
+  });
+}
+
+async function fetchImage(upstreamUrl: string, raw: string) {
+  try {
+    const direct = await fetch(upstreamUrl, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; Hana/1.0)" },
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (direct.ok || direct.status === 404) {
+      return { upstream: direct, source: "atsu" };
+    }
+    await direct.body?.cancel();
+  } catch {
+    // A blocked or unreachable CDN can still be fetched from Vercel.
+  }
+  return {
+    upstream: await fetch(`${VERCEL_IMAGE_PROXY}?u=${encodeURIComponent(raw)}`, {
+      signal: AbortSignal.timeout(15_000),
+      redirect: "manual",
+    }),
+    source: "vercel",
+  };
 }
 
 const worker = {
@@ -51,11 +77,7 @@ const worker = {
     }
 
     try {
-      const upstream = await fetch(upstreamUrl, {
-        headers: {
-          "User-Agent": "Mozilla/5.0 (compatible; Hana/1.0)",
-        },
-      });
+      const { upstream, source } = await fetchImage(upstreamUrl, raw);
       if (!upstream.ok || !upstream.body) {
         return jsonError(
           "upstream unavailable",
@@ -78,6 +100,7 @@ const worker = {
         "Content-Type": contentType,
         "Cache-Control": IMAGE_CACHE_CONTROL,
         "X-Image-Cache": "MISS",
+        "X-Image-Source": source,
       });
       if (Number.isFinite(contentLength) && contentLength > 0) {
         headers.set("Content-Length", String(contentLength));

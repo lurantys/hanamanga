@@ -255,6 +255,14 @@ function ReaderImage({
       ? `${src}${src.includes("?") ? "&" : "?"}retry=${attempt}`
       : src;
 
+  const imageRef = useCallback((image: HTMLImageElement | null) => {
+    // Cached images can finish loading before hydration attaches onLoad.
+    if (image?.complete && image.getAttribute("src") === resolvedSrc) {
+      setLoaded(image.naturalWidth > 0);
+      setFailed(image.naturalWidth === 0);
+    }
+  }, [resolvedSrc]);
+
   return (
     <div className={`relative ${loaded || (width && height) ? "" : "min-h-[50vh]"}`}>
       {!loaded && !failed && (
@@ -282,14 +290,14 @@ function ReaderImage({
       ) : (
         /* eslint-disable-next-line @next/next/no-img-element */
         <img
+          ref={imageRef}
           src={resolvedSrc}
           alt={alt}
           width={width}
           height={height}
           loading={loading}
           decoding="async"
-          // Atsu pages use a same-origin image proxy because its CDN blocks
-          // browser requests. MangaDex pages load directly from MangaDex.
+          // Atsu pages use the cached Worker; MangaDex pages load directly.
           referrerPolicy="no-referrer"
           onLoad={() => setLoaded(true)}
           onError={() => setFailed(true)}

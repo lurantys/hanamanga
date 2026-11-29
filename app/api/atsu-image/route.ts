@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { ATSU_CDN } from "@/lib/atsu";
+import { ATSU_CDN, ATSU_ENABLED } from "@/lib/atsu";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +17,13 @@ const IMAGE_CACHE_CONTROL =
   "public, max-age=31536000, s-maxage=31536000, immutable";
 
 export async function GET(request: Request) {
+  if (!ATSU_ENABLED) {
+    // Atsu blocks this host; answer instantly instead of a doomed upstream fetch.
+    return NextResponse.json({ error: "atsu disabled" }, {
+      status: 404,
+      headers: { "Cache-Control": "public, max-age=300" },
+    });
+  }
   const { searchParams } = new URL(request.url);
   const raw = searchParams.get("u")?.trim() ?? "";
   if (!raw || raw.includes("..") || !ALLOWED_PATH.test(raw)) {

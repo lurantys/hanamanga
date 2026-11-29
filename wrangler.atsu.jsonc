@@ -4,5 +4,8 @@
   "main": "workers/atsu-image-proxy.ts",
   "compatibility_date": "2026-09-25",
   "workers_dev": true,
-  "preview_urls": false
+  "preview_urls": false,
+  // Server that fills cache misses (Atsu blocks Worker egress). Point this at
+  // the new host's /api/atsu-image after migrating off Vercel.
+  "vars": { "IMAGE_ORIGIN": "https://hanamanga.online/api/atsu-image" }
 }

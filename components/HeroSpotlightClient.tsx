@@ -10,6 +10,7 @@ import {
   readContinueHero,
   saveContinueHero,
   type ProgressEntry,
+  progressReadHref,
 } from "@/lib/progress";
 import { getLibraryList, subscribeLibrary } from "@/lib/library";
 import { statusLabel, truncate, type Manga } from "@/lib/mangadex";
@@ -30,6 +31,7 @@ type HeroState = {
   isContinue: boolean;
   chapterId?: string;
   chapterLabel?: string;
+  chapterNumber?: number | null;
   mangaFraction?: number;
   scrollFraction?: number;
 };
@@ -104,6 +106,7 @@ export function HeroSpotlightClient({ initial }: HeroSpotlightClientProps) {
         isContinue: true,
         chapterId: entry.chapterId,
         chapterLabel: entry.chapterLabel,
+        chapterNumber: entry.chapterNumber,
         mangaFraction: entry.mangaFraction,
         scrollFraction: entry.scrollFraction,
       };
@@ -127,6 +130,7 @@ export function HeroSpotlightClient({ initial }: HeroSpotlightClientProps) {
         isContinue: true,
         chapterId: entry.chapterId,
         chapterLabel: entry.chapterLabel,
+        chapterNumber: entry.chapterNumber,
         mangaFraction: entry.mangaFraction,
         scrollFraction: entry.scrollFraction,
       };
@@ -152,6 +156,7 @@ export function HeroSpotlightClient({ initial }: HeroSpotlightClientProps) {
           isContinue: true,
           chapterId: desired.chapterId,
           chapterLabel: desired.chapterLabel,
+          chapterNumber: desired.chapterNumber,
           mangaFraction: desired.mangaFraction,
           scrollFraction: desired.scrollFraction,
         });
@@ -159,6 +164,7 @@ export function HeroSpotlightClient({ initial }: HeroSpotlightClientProps) {
           manga,
           chapterId: desired.chapterId,
           chapterLabel: desired.chapterLabel,
+          chapterNumber: desired.chapterNumber,
           scrollFraction: desired.scrollFraction,
           mangaFraction: desired.mangaFraction,
           updatedAt: desired.updatedAt,
@@ -298,7 +304,7 @@ export function HeroSpotlightClient({ initial }: HeroSpotlightClientProps) {
     ? Math.round((hero?.mangaFraction ?? hero?.scrollFraction ?? 0) * 100)
     : null;
   const primaryHref = isContinue && chapterId
-    ? `/read/${displayHero.id}/${chapterId}`
+    ? progressReadHref(displayHero.id, { chapterId, chapterLabel: hero?.chapterLabel, chapterNumber: hero?.chapterNumber })
     : `/read/${displayHero.id}`;
 
   if (!dataReady || !ready) return <HeroLoading />;

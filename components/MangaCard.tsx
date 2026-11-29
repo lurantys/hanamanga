@@ -9,7 +9,7 @@ import { statusLabel, type Manga } from "@/lib/mangadex";
 import { coverDisplayUrl } from "@/lib/cover-proxy";
 import { ratingTextClass, ratingTier } from "@/lib/rating";
 import { isInLibrary, subscribeLibrary, toggleLibrary } from "@/lib/library";
-import { getProgress, subscribeProgress } from "@/lib/progress";
+import { getProgress, progressReadHref, subscribeProgress } from "@/lib/progress";
 
 type MangaCardProps = {
   manga: Pick<Manga, "id" | "title"> &
@@ -52,7 +52,7 @@ export function MangaCard({
     () => null,
   );
   const readHref = progress?.chapterId
-    ? `/read/${progress.mangaId || manga.id}/${progress.chapterId}`
+    ? progressReadHref(progress.mangaId || manga.id, progress)
     : href ?? `/read/${manga.id}`;
   const progressPercent = progress
     ? Math.round((progress.mangaFraction ?? progress.scrollFraction) * 100)

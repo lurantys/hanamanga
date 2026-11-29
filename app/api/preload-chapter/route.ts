@@ -18,7 +18,9 @@ export async function GET(request: Request) {
     // source as the reader and warm its props cache for the next navigation.
     const chapter = searchParams.get("chapter");
     const chapterNumber = chapter?.trim() ? Number(chapter) : undefined;
-    const data = await buildReaderProps(mangaId, chapterId, chapterNumber);
+    const data = await buildReaderProps(mangaId, chapterId, chapterNumber, {
+      skipAtsu: searchParams.get("alt") === "1",
+    });
     return NextResponse.json(
       { pages: data.pages.slice(0, 3).map((page) => page.image) },
       { headers },

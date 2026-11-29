@@ -34,8 +34,8 @@ function runtime(responses) {
   vm.runInNewContext(code, context);
   return {
     calls, entries,
-    async get(url = requestUrl, method = 'GET') {
-      const response = await context.exports.default.fetch(new Request(url, { method }), {}, {
+    async get(url = requestUrl, method = 'GET', env = {}) {
+      const response = await context.exports.default.fetch(new Request(url, { method }), env, {
         waitUntil: (promise) => pending.push(promise),
       });
       await Promise.all(pending);
@@ -48,7 +48,7 @@ function runtime(responses) {
   const blocked = runtime([new Response('blocked', { status: 403 }), image()]);
   const first = await blocked.get();
   assert.equal(first.status, 200);
-  assert.equal(first.headers.get('X-Image-Source'), 'vercel');
+  assert.equal(first.headers.get('X-Image-Source'), 'origin');
   assert.equal(first.headers.get('X-Image-Cache'), 'MISS');
   assert.equal(blocked.calls[1], `https://hanamanga.online/api/atsu-image?u=${encodeURIComponent(imagePath)}`);
   assert.equal(await first.text(), 'image bytes');
@@ -56,6 +56,11 @@ function runtime(responses) {
   assert.equal(repeat.headers.get('X-Image-Cache'), 'HIT');
   assert.equal(await repeat.text(), 'image bytes');
   assert.equal(blocked.calls.length, 2, 'cache hits and retry query parameters must not consume Vercel requests');
+
+  const custom = runtime([new Response('blocked', { status: 403 }), image()]);
+  const customResponse = await custom.get(requestUrl, 'GET', { IMAGE_ORIGIN: 'https://new-host.example/api/atsu-image/' });
+  assert.equal(customResponse.status, 200);
+  assert.equal(custom.calls[1], `https://new-host.example/api/atsu-image?u=${encodeURIComponent(imagePath)}`);
 
   const direct = runtime([image()]);
   assert.equal((await direct.get()).headers.get('X-Image-Source'), 'atsu');

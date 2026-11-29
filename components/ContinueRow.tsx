@@ -10,6 +10,7 @@ import {
   getContinueList,
   clearProgress,
   type ProgressEntry,
+  progressReadHref,
 } from "@/lib/progress";
 import type { Manga } from "@/lib/mangadex";
 import { fetchJsonCached } from "@/lib/api-fetch";
@@ -76,7 +77,7 @@ export function ContinueRow() {
               coverUrl: coverUrl ?? null,
               genres: [],
             }}
-            href={`/read/${entry.mangaId}/${entry.chapterId}`}
+            href={progressReadHref(entry.mangaId, entry)}
             ariaLabel={`${title} — ${entry.chapterLabel}, ${pct}% of the manga read. Continue reading.`}
             subtitle={
               <p className="mt-1 line-clamp-1 text-xs text-zinc-500">

@@ -5,7 +5,12 @@ interface WorkerExecutionContext {
 declare const caches: CacheStorage & { default: Cache };
 
 const ATSU_CDN = "https://cdn.atsu.moe";
-const VERCEL_IMAGE_PROXY = "https://hanamanga.online/api/atsu-image";
+// Atsu 403s every request from Cloudflare Workers (verified 2026-11-29), so
+// misses are filled from Hana's own /api/atsu-image route on a regular server.
+// Set IMAGE_ORIGIN in wrangler.atsu.jsonc when the app moves hosts.
+const DEFAULT_IMAGE_ORIGIN = "https://hanamanga.online/api/atsu-image";
+
+type Env = { IMAGE_ORIGIN?: string };
 const ALLOWED_PATH = /^\/static\/(pages|posters)\/[A-Za-z0-9._\-/]+$/;
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 const IMAGE_CACHE_CONTROL =
@@ -18,7 +23,7 @@ function jsonError(message: string, status: number): Response {
   });
 }
 
-async function fetchImage(upstreamUrl: string, raw: string) {
+async function fetchImage(upstreamUrl: string, raw: string, origin: string) {
   try {
     const direct = await fetch(upstreamUrl, {
       headers: { "User-Agent": "Mozilla/5.0 (compatible; Hana/1.0)" },
@@ -32,18 +37,18 @@ async function fetchImage(upstreamUrl: string, raw: string) {
     // A blocked or unreachable CDN can still be fetched from Vercel.
   }
   return {
-    upstream: await fetch(`${VERCEL_IMAGE_PROXY}?u=${encodeURIComponent(raw)}`, {
+    upstream: await fetch(`${origin}?u=${encodeURIComponent(raw)}`, {
       signal: AbortSignal.timeout(15_000),
       redirect: "manual",
     }),
-    source: "vercel",
+    source: "origin",
   };
 }
 
 const worker = {
   async fetch(
     request: Request,
-    _env: unknown,
+    env: Env | undefined,
     ctx: WorkerExecutionContext,
   ): Promise<Response> {
     if (request.method !== "GET") {
@@ -77,7 +82,8 @@ const worker = {
     }
 
     try {
-      const { upstream, source } = await fetchImage(upstreamUrl, raw);
+      const origin = env?.IMAGE_ORIGIN?.replace(/\/+$/, "") || DEFAULT_IMAGE_ORIGIN;
+      const { upstream, source } = await fetchImage(upstreamUrl, raw, origin);
       if (!upstream.ok || !upstream.body) {
         return jsonError(
           "upstream unavailable",

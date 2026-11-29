@@ -79,25 +79,43 @@ type LinkMap = Record<string, string> | undefined;
 const ATSU_CACHE_TTL = 60_000;
 const atsuCacheStore = new Map<string, { expires: number; promise: Promise<unknown> }>();
 
-async function atsuFetch<T>(
-  path: string,
-  params: Record<string, string | number | boolean | undefined> = {},
-): Promise<T> {
+const ATSU_USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Hana/1.0";
+
+type AtsuParams = Record<string, string | number | boolean | undefined>;
+
+function atsuUrl(path: string, params: AtsuParams): string {
   const usp = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value === undefined) continue;
     usp.set(key, String(value));
   }
-  const url = `${ATSU_API}${path}?${usp.toString()}`;
+  return `${ATSU_API}${path}?${usp.toString()}`;
+}
+
+/**
+ * Atsu 403s every datacenter network tested (Cloudflare Workers, Oracle,
+ * AWS via Netlify; 2026-11-29) and forbids browser embedding, so it is off by
+ * default. Callers already treat Atsu errors as "use the next provider".
+ * Set HANA_ATSU=1 to re-enable if it ever becomes reachable from the host.
+ */
+export const ATSU_ENABLED = process.env.HANA_ATSU === "1";
+
+export class AtsuDisabledError extends Error {
+  constructor() {
+    super("Atsumaru is disabled on this deployment");
+  }
+}
+
+async function atsuFetch<T>(path: string, params: AtsuParams = {}): Promise<T> {
+  if (!ATSU_ENABLED) throw new AtsuDisabledError();
+  const url = atsuUrl(path, params);
   const cached = atsuCacheStore.get(url);
   if (cached && cached.expires > Date.now()) {
     return cached.promise as Promise<T>;
   }
   const promise = (async () => {
     const res = await fetch(url, {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Hana/1.0",
-      },
+      headers: { "User-Agent": ATSU_USER_AGENT },
       signal: AbortSignal.timeout(8_000),
     });
     if (!res.ok) {
@@ -321,19 +339,46 @@ export async function fetchAtsuChapters(mangaId: string): Promise<AtsuChapter[]>
   }));
 }
 
+type ReadChapterJson = {
+  readChapter: {
+    id: string;
+    title: string | null;
+    scanlationMangaId: string;
+    pages?: { id: string; image: string; number: number; width: number; height: number }[];
+  } | null;
+};
+
+/** Atsu swaps a chapter for one promo page when an IP hits its chapter limit. */
+function isPromoChapter(json: ReadChapterJson): boolean {
+  const pages = json.readChapter?.pages ?? [];
+  return pages.length === 1 && pages[0].image.startsWith("/static/promo/");
+}
+
 export async function fetchAtsuChapter(
   mangaId: string,
   chapterId: string,
 ): Promise<AtsuChapterRead> {
-  const json = await atsuFetch<{
-    readChapter: {
-      id: string;
-      title: string | null;
-      scanlationMangaId: string;
-      pages?: { id: string; image: string; number: number; width: number; height: number }[];
-    } | null;
-  }>("/api/read/chapter", { mangaId, chapterId });
+  let json = await atsuFetch<ReadChapterJson>("/api/read/chapter", { mangaId, chapterId });
+  if (isPromoChapter(json)) {
+    // Same reset the Mihon (Keiyoushi) extension uses, then one fresh fetch.
+    await fetch(`${ATSU_API}/api/android/download`, {
+      method: "HEAD",
+      cache: "no-store",
+      headers: { "User-Agent": ATSU_USER_AGENT },
+      signal: AbortSignal.timeout(5_000),
+    }).catch(() => {});
+    atsuCacheStore.delete(atsuUrl("/api/read/chapter", { mangaId, chapterId }));
+    json = await atsuFetch<ReadChapterJson>("/api/read/chapter", { mangaId, chapterId });
+    if (isPromoChapter(json)) {
+      atsuCacheStore.delete(atsuUrl("/api/read/chapter", { mangaId, chapterId }));
+      // Throwing lets the reader fall back to another provider.
+      throw new Error("Atsumaru chapter limit reached");
+    }
+  }
+  return normalizeReadChapter(json);
+}
 
+function normalizeReadChapter(json: ReadChapterJson): AtsuChapterRead {
   const readChapter = json.readChapter;
   if (!readChapter) throw new Error("Chapter not found on Atsumaru");
 
@@ -351,11 +396,15 @@ export async function fetchAtsuChapter(
   };
 }
 
-// Serve Atsu bytes through a cached Worker outside Vercel by default. The
-// environment override can select the same-origin route for local use.
+// cdn.atsu.moe sends `Cross-Origin-Resource-Policy: same-site`, so browsers
+// refuse to embed its images on other sites (ERR_BLOCKED_BY_ORB), and it 403s
+// Cloudflare Worker egress. The same-origin route fetches it server-side like a
+// native client (as the Mihon/Keiyoushi extension does). To add an edge cache,
+// set NEXT_PUBLIC_ATSU_IMAGE_PROXY_URL to the Worker, whose IMAGE_ORIGIN must
+// point back at this host's /api/atsu-image.
 const ATSU_IMAGE_PROXY =
   process.env.NEXT_PUBLIC_ATSU_IMAGE_PROXY_URL?.replace(/\/+$/, "") ||
-  "https://hana-atsu-image-proxy.a-nhaila.workers.dev";
+  "/api/atsu-image";
 
 /** Same-origin proxy path for an immutable cdn.atsu.moe file. */
 function atsuProxiedUrl(cdnPath: string): string {

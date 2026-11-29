@@ -6,7 +6,7 @@ import { truncate } from "@/lib/mangadex";
 
 type ReadPageProps = {
   params: Promise<{ mangaId: string; chapterId: string }>;
-  searchParams: Promise<{ chapter?: string | string[] }>;
+  searchParams: Promise<{ chapter?: string | string[]; alt?: string | string[] }>;
 };
 
 // Provider data remains cached for five minutes; chapter hints are read per request.
@@ -29,24 +29,19 @@ export async function generateMetadata({
 
 export default async function ReadPage({ params, searchParams }: ReadPageProps) {
   const { mangaId, chapterId } = await params;
-  const { chapter } = await searchParams;
-  const chapterNumber = typeof chapter === "string" && chapter.trim() !== ""
+  const { chapter, alt } = await searchParams;
+  const parsedChapter = typeof chapter === "string" && chapter.trim() !== ""
     ? Number(chapter) : undefined;
-  const props = await buildReaderProps(mangaId, chapterId, chapterNumber);
+  const chapterNumber = parsedChapter !== undefined && Number.isFinite(parsedChapter)
+    ? parsedChapter : undefined;
+  // `alt=1` is set by the reader when Atsu images fail in the browser.
+  const skipAtsu = alt === "1";
+  const props = await buildReaderProps(mangaId, chapterId, chapterNumber, { skipAtsu });
   return (
     <Reader
-      key={`${props.mangaId}/${props.currentChapterId}`}
-      mangaId={props.mangaId}
-      mangaTitle={props.mangaTitle}
-      mangaCoverUrl={props.mangaCoverUrl}
-      mangaHref={props.mangaHref}
-      chapterLabel={props.chapterLabel}
-      chapterNumber={props.chapterNumber}
-      currentChapterId={props.currentChapterId}
-      chapters={props.chapters}
-      pages={props.pages}
-      prevHref={props.prevHref}
-      nextHref={props.nextHref}
+      key={`${props.mangaId}/${props.currentChapterId}/${props.source}`}
+      {...props}
+      triedAlternate={skipAtsu}
     />
   );
 }

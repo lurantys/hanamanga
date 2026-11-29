@@ -41,12 +41,13 @@ function NavigationLoaderInner() {
   const searchParams = useSearchParams();
   const routeKey = `${pathname}?${searchParams?.toString() ?? ""}`;
   const [destination, setDestination] = useState<string | null>(null);
-
-  useEffect(() => {
+  const [committedRoute, setCommittedRoute] = useState(routeKey);
+  if (committedRoute !== routeKey) {
     // Once Next commits the destination, its route-specific loading boundary
     // can take over if more content is still streaming.
+    setCommittedRoute(routeKey);
     setDestination(null);
-  }, [routeKey]);
+  }
 
   useEffect(() => {
     if (!destination) return;

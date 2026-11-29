@@ -25,7 +25,7 @@ export default function MobileScrollFixture() {
     {view === "mangadex" && <MangaChapterList mangaId="scroll-test" mangaTitle="Scroll test"
       volumes={[{ volume: "1", chapters: chapters.map((chapter, i) => ({ ...chapter,
         chapter: String(i + 1), pages: 10, translatedLanguage: "en" })) }]} />}
-    {view === "reader" && <Reader mangaId="scroll-test" mangaTitle="Scroll test"
+    {view === "reader" && <Reader mangaId="scroll-test" source="mangadex" mangaTitle="Scroll test"
       mangaHref="/manga/scroll-test" chapterLabel="Chapter 30" currentChapterId="chapter-30"
       chapters={chapters} pages={[{ id: "page", image: "/scroll-test-page.svg", width: 600, height: 1600 }]} />}
   </>;

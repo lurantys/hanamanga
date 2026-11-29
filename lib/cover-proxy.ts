@@ -46,6 +46,12 @@ export function coverDisplayUrl(url: string | null | undefined): string | null {
   if (parsed.hostname === "cdn.atsu.moe" && /^\/(static\/)?(pages|posters)\//.test(parsed.pathname)) {
     return atsuPosterUrl(upstream);
   }
+  // Stored libraries may still hold the old Worker URL; re-route it through
+  // the currently configured Atsu image proxy.
+  if (parsed.hostname.endsWith(".workers.dev")) {
+    const inner = parsed.searchParams.get("u");
+    if (inner?.startsWith("/static/")) return atsuPosterUrl(`https://cdn.atsu.moe${inner}`);
+  }
   // Only MangaDex uploads need healing; everything else passes through.
   if (parsed.hostname !== UPLOADS_HOST) return upstream;
   if (!parsed.pathname.startsWith("/covers/")) return upstream;

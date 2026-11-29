@@ -21,6 +21,7 @@ import {
   getAllProgress,
   subscribeProgress,
   type ProgressEntry,
+  progressReadHref,
 } from "@/lib/progress";
 import { coverDisplayUrl } from "@/lib/cover-proxy";
 import { dropdownItem, dropdownItemDefault, popoverSurface, focusRing } from "@/lib/ui";
@@ -844,7 +845,7 @@ export default function LibraryPage() {
                    href={`/manga/${manga.id}`}
                    readHref={
                      mangaProgress?.chapterId
-                       ? `/read/${manga.id}/${mangaProgress.chapterId}`
+                       ? progressReadHref(manga.id, mangaProgress)
                        : `/read/${manga.id}`
                    }
                   ariaLabel={
@@ -885,7 +886,7 @@ export default function LibraryPage() {
                     title={entry.mangaTitle}
                     coverUrl={thumbUrl(entry.coverUrl)}
                     href={`/manga/${entry.mangaId}`}
-                    readHref={`/read/${entry.mangaId}/${entry.chapterId}`}
+                    readHref={progressReadHref(entry.mangaId, entry)}
                     ariaLabel={`${entry.mangaTitle} — continue from ${entry.chapterLabel}, ${pct}% read`}
                     progressPct={pct}
                     metadata={{ status: "Continue", detail: entry.chapterLabel }}
@@ -927,7 +928,7 @@ export default function LibraryPage() {
                   href={
                     isRead || !mangaProgress
                       ? `/manga/${manga.id}`
-                      : `/read/${manga.id}/${mangaProgress.chapterId}`
+                      : progressReadHref(manga.id, mangaProgress)
                   }
                   ariaLabel={
                     isRead
@@ -965,7 +966,7 @@ export default function LibraryPage() {
                     key={`continue-${entry.mangaId}`}
                     title={entry.mangaTitle}
                     coverUrl={thumbUrl(entry.coverUrl)}
-                    href={`/read/${entry.mangaId}/${entry.chapterId}`}
+                    href={progressReadHref(entry.mangaId, entry)}
                     ariaLabel={`${entry.mangaTitle} — continue from ${entry.chapterLabel}, ${pct}% read`}
                     progressPct={pct}
                     metadata={{ status: "Continue", detail: entry.chapterLabel }}

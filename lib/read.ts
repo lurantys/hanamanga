@@ -202,7 +202,7 @@ const cachedAtsuMatch = unstable_cache(
       return null;
     }
   },
-  ["resolve-atsu-match-v2"],
+  ["resolve-atsu-match-v3"],
   { revalidate: SOURCE_REVALIDATE },
 );
 
@@ -336,7 +336,7 @@ async function resolveFirstChapterUncached(
 
 const cachedFirstChapter = unstable_cache(
   (mangaId: string) => resolveFirstChapterUncached(mangaId),
-  ["resolve-first-chapter-v2"],
+  ["resolve-first-chapter-v3"],
   { revalidate: SOURCE_REVALIDATE },
 );
 

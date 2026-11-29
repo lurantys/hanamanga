@@ -5,6 +5,8 @@ export type ProgressEntry = {
   mangaId: string;
   chapterId: string;
   chapterLabel: string;
+  /** Lets a saved chapter resolve on another provider if its ID is gone. */
+  chapterNumber?: number | null;
   mangaTitle: string;
   coverUrl?: string | null;
   scrollFraction: number;
@@ -28,10 +30,30 @@ export type ContinueHeroSnapshot = {
   manga: ContinueHeroManga;
   chapterId: string;
   chapterLabel: string;
+  chapterNumber?: number | null;
   scrollFraction: number;
   mangaFraction?: number;
   updatedAt: number;
 };
+
+/**
+ * Reader link for saved progress. Includes `?chapter=N` so a chapter ID from
+ * a provider that is no longer available (e.g. Atsu) still resolves by number.
+ * Older saves have no number, so it is read from labels like "Chapter 23".
+ */
+export function progressReadHref(
+  mangaId: string,
+  entry: { chapterId: string; chapterLabel?: string; chapterNumber?: number | null },
+): string {
+  let number = entry.chapterNumber;
+  if (number == null && entry.chapterLabel) {
+    const match = entry.chapterLabel.match(/(?:chapter|ch\.?)\s*(\d+(?:\.\d+)?)/i)
+      ?? entry.chapterLabel.match(/^(\d+(?:\.\d+)?)\b/);
+    number = match ? Number(match[1]) : null;
+  }
+  const base = `/read/${mangaId}/${encodeURIComponent(entry.chapterId)}`;
+  return number != null && Number.isFinite(number) ? `${base}?chapter=${number}` : base;
+}
 
 const STORAGE_KEY = "hana:progress";
 export const CONTINUE_HERO_STORAGE_KEY = "hana:continue-hero";

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useSyncExternalStore } from "react";
-import { PROGRESS_EVENT, getProgress, invalidateProgressCache } from "@/lib/progress";
+import { PROGRESS_EVENT, getProgress, invalidateProgressCache, progressReadHref } from "@/lib/progress";
 import { BookOpenIcon } from "./icons";
 import { ctaPrimary } from "@/lib/ui";
 
@@ -51,7 +51,7 @@ export function ContinueReadingButton({
 
   return (
     <Link
-      href={`/read/${targetMangaId}/${progress.chapterId}`}
+      href={progressReadHref(targetMangaId, progress)}
       aria-label={`${progress.mangaTitle} — continue from ${progress.chapterLabel}, ${pct}% of the manga read`}
       className={ctaPrimary}
     >

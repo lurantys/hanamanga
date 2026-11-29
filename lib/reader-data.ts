@@ -1,4 +1,4 @@
-import { notFound, redirect } from "next/navigation";
+import { notFound, redirect, unstable_rethrow } from "next/navigation";
 import { unstable_cache } from "next/cache";
 import {
   fetchChapterReader,
@@ -34,8 +34,17 @@ export type ReaderChapter = {
   number?: number | null;
 };
 
+export type ReaderSource = "atsu" | "weebcentral" | "mangakatana" | "mangadex";
+
+export type ReaderOptions = {
+  /** Skip Atsu, e.g. when its image proxy fails in the visitor's browser. */
+  skipAtsu?: boolean;
+};
+
 export type ReaderProps = {
   mangaId: string;
+  /** Provider that served these pages; lets the client fall back on failure. */
+  source: ReaderSource;
   mangaTitle: string;
   mangaCoverUrl?: string | null;
   mangaHref: string;
@@ -70,23 +79,38 @@ export async function buildReaderProps(
   mangaId: string,
   chapterId: string,
   chapterNumber?: number,
+  options: ReaderOptions = {},
 ): Promise<ReaderProps> {
-  return cachedReaderProps(mangaId, chapterId, chapterNumber);
+  if (options.skipAtsu) {
+    try {
+      return await cachedReaderProps(mangaId, chapterId, chapterNumber, true);
+    } catch (error) {
+      // Keep redirects/notFound; otherwise Atsu is still the best remaining source.
+      unstable_rethrow(error);
+    }
+  }
+  return cachedReaderProps(mangaId, chapterId, chapterNumber, false);
 }
 
 const cachedReaderProps = unstable_cache(
-  async (mangaId: string, chapterId: string, chapterNumber?: number): Promise<ReaderProps> => {
-    return buildReaderPropsUncached(mangaId, chapterId, chapterNumber);
+  async (
+    mangaId: string,
+    chapterId: string,
+    chapterNumber: number | undefined,
+    skipAtsu: boolean,
+  ): Promise<ReaderProps> => {
+    return buildReaderPropsUncached(mangaId, chapterId, chapterNumber, skipAtsu);
   },
   // Keep the cached assignment well inside its ~15 minute validity window.
-  ["reader-props-v5"],
+  ["reader-props-v8"],
   { revalidate: 300 },
 );
 
 async function buildReaderPropsUncached(
   mangaId: string,
   chapterId: string,
-  chapterNumber?: number,
+  chapterNumber: number | undefined,
+  skipAtsu: boolean,
 ): Promise<ReaderProps> {
   const { source, ref } = parseMangaId(mangaId);
 
@@ -107,7 +131,7 @@ async function buildReaderPropsUncached(
   let targetNumber = atsuChapters.find((chapter) => chapter.id === chapterId)?.number
     ?? (typeof chapterNumber === "number" && Number.isFinite(chapterNumber) ? chapterNumber : null);
 
-  if (atsuMatch) {
+  if (atsuMatch && !skipAtsu) {
     try {
       const atsuReader = await buildAtsuReader({
         mangaId: manga.id,
@@ -118,6 +142,7 @@ async function buildReaderPropsUncached(
 if (atsuReader && atsuReader.pages.length > 0) {
           return {
            mangaId: manga.id,
+           source: "atsu",
            mangaTitle: manga.title,
            mangaCoverUrl: manga.coverUrl ?? null,
            mangaHref: `/manga/${manga.id}`,
@@ -201,6 +226,7 @@ prevHref: prev ? `/read/${manga.id}/${prev.id}` : null,
 if (weebReader) {
      return {
        mangaId: manga.id,
+       source: "weebcentral",
        mangaTitle: manga.title,
        mangaCoverUrl: manga.coverUrl ?? null,
        mangaHref: `/manga/${manga.id}`,
@@ -273,6 +299,7 @@ prevHref: prev ? `/read/${manga.id}/${prev.id}` : null,
 if (katanaReader) {
      return {
        mangaId: manga.id,
+       source: "mangakatana",
        mangaTitle: manga.title,
        mangaCoverUrl: manga.coverUrl ?? null,
        mangaHref: `/manga/${manga.id}`,
@@ -320,6 +347,7 @@ if (katanaReader) {
 
 return {
      mangaId: manga.id,
+     source: "mangadex",
      mangaTitle: manga.title,
      mangaCoverUrl: manga.coverUrl ?? null,
      mangaHref: `/manga/${manga.id}`,

@@ -163,7 +163,8 @@ function weebChapterTitle(label: string, number: number | null): string | null {
 export async function fetchWeebChapters(
   manga: WeebManga,
 ): Promise<WeebChapter[]> {
-  const url = `${manga.url}/full-chapter-list`;
+  // The slugged path (/series/<id>/<slug>/full-chapter-list) now 404s.
+  const url = `${BASE}/series/${manga.id}/full-chapter-list`;
   let html = await weebGet(url, {
     "HX-Request": "true",
     "HX-Target": "#chapter-list",
@@ -266,7 +267,8 @@ export async function getWeebLookupData(titles: string[]): Promise<{
 }> {
   const manga = await findWeebManga(titles);
   if (!manga) return { manga: null, chapters: [] };
-  await sleep(LOOKUP_PACE_MS);
+  // A short gap keeps the two requests polite without slowing cold loads.
+  await sleep(250);
   const chapters = await fetchWeebChapters(manga);
   return { manga, chapters };
 }

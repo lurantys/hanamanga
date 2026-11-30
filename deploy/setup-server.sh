@@ -47,6 +47,22 @@ if ! command -v caddy >/dev/null; then
   sudo apt-get install -y caddy
 fi
 
+echo "==> Cloudflare WARP (proxy mode, used only for Atsu requests)"
+# Atsu blocks datacenter IPs but allows WARP. Proxy mode only opens a local
+# proxy on 127.0.0.1:40000; it does not touch routes, SSH or Caddy traffic.
+if ! command -v warp-cli >/dev/null; then
+  curl -fsSL https://pkg.cloudflareclient.com/pubkey.gpg \
+    | sudo gpg --yes --dearmor -o /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg
+  echo "deb [signed-by=/usr/share/keyrings/cloudflare-warp-archive-keyring.gpg] https://pkg.cloudflareclient.com/ $(lsb_release -cs) main" \
+    | sudo tee /etc/apt/sources.list.d/cloudflare-client.list >/dev/null
+  sudo apt-get update -y
+  sudo apt-get install -y cloudflare-warp
+fi
+warp-cli --accept-tos registration show >/dev/null 2>&1 || warp-cli --accept-tos registration new
+warp-cli --accept-tos mode proxy
+warp-cli --accept-tos proxy port 40000
+warp-cli --accept-tos connect
+
 echo "==> App checkout"
 sudo mkdir -p "$APP_DIR"
 sudo chown "$USER:$USER" "$APP_DIR"
@@ -55,6 +71,8 @@ if [ ! -d "$APP_DIR/.git" ]; then
 fi
 touch "$APP_DIR/.env.production.local"
 chmod 600 "$APP_DIR/.env.production.local"
+grep -q "^HANA_ATSU=" "$APP_DIR/.env.production.local" \
+  || printf 'HANA_ATSU=1\nHANA_ATSU_PROXY=http://127.0.0.1:40000\n' >> "$APP_DIR/.env.production.local"
 
 echo "==> Caddy config"
 sudo cp "$APP_DIR/deploy/Caddyfile" /etc/caddy/Caddyfile

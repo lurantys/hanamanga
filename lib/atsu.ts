@@ -81,6 +81,19 @@ const atsuCacheStore = new Map<string, { expires: number; promise: Promise<unkno
 
 const ATSU_USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Hana/1.0";
 
+type AtsuFetchInit = { method?: string; headers?: Record<string, string>; signal?: AbortSignal };
+
+declare global {
+  // Set by instrumentation.ts when HANA_ATSU_PROXY is configured.
+  var __hanaAtsuFetch: ((url: string, init?: AtsuFetchInit) => Promise<Response>) | undefined;
+}
+
+/** Fetch from Atsu, through the WARP proxy when the server configured one. */
+export function atsuUpstreamFetch(url: string, init: AtsuFetchInit = {}): Promise<Response> {
+  const proxied = globalThis.__hanaAtsuFetch;
+  return proxied ? proxied(url, init) : fetch(url, { ...init, cache: "no-store" });
+}
+
 type AtsuParams = Record<string, string | number | boolean | undefined>;
 
 function atsuUrl(path: string, params: AtsuParams): string {
@@ -93,10 +106,10 @@ function atsuUrl(path: string, params: AtsuParams): string {
 }
 
 /**
- * Atsu 403s every datacenter network tested (Cloudflare Workers, Oracle,
- * AWS via Netlify; 2026-11-29) and forbids browser embedding, so it is off by
- * default. Callers already treat Atsu errors as "use the next provider".
- * Set HANA_ATSU=1 to re-enable if it ever becomes reachable from the host.
+ * Atsu 403s datacenter networks (Cloudflare Workers, Oracle, AWS; 2026-11-29)
+ * but allows Cloudflare WARP, so production sets HANA_ATSU=1 together with
+ * HANA_ATSU_PROXY (WARP proxy mode). Off by default elsewhere; callers already
+ * treat Atsu errors as "use the next provider".
  */
 export const ATSU_ENABLED = process.env.HANA_ATSU === "1";
 
@@ -114,7 +127,7 @@ async function atsuFetch<T>(path: string, params: AtsuParams = {}): Promise<T> {
     return cached.promise as Promise<T>;
   }
   const promise = (async () => {
-    const res = await fetch(url, {
+    const res = await atsuUpstreamFetch(url, {
       headers: { "User-Agent": ATSU_USER_AGENT },
       signal: AbortSignal.timeout(8_000),
     });
@@ -361,9 +374,8 @@ export async function fetchAtsuChapter(
   let json = await atsuFetch<ReadChapterJson>("/api/read/chapter", { mangaId, chapterId });
   if (isPromoChapter(json)) {
     // Same reset the Mihon (Keiyoushi) extension uses, then one fresh fetch.
-    await fetch(`${ATSU_API}/api/android/download`, {
+    await atsuUpstreamFetch(`${ATSU_API}/api/android/download`, {
       method: "HEAD",
-      cache: "no-store",
       headers: { "User-Agent": ATSU_USER_AGENT },
       signal: AbortSignal.timeout(5_000),
     }).catch(() => {});

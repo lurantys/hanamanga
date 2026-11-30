@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { ATSU_CDN, ATSU_ENABLED } from "@/lib/atsu";
+import { ATSU_CDN, ATSU_ENABLED, atsuUpstreamFetch } from "@/lib/atsu";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +31,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const upstream = await fetch(`${ATSU_CDN}${raw}`, {
+    const upstream = await atsuUpstreamFetch(`${ATSU_CDN}${raw}`, {
       headers: {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Hana/1.0",
       },

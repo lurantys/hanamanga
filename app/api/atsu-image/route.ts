@@ -35,7 +35,9 @@ export async function GET(request: Request) {
       headers: {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Hana/1.0",
       },
-      signal: AbortSignal.timeout(15_000),
+      // Cancel the upstream download when the visitor abandons the image
+      // (fast page flips), so it does not hold a WARP proxy connection open.
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(15_000)]),
     });
     if (!upstream.ok || !upstream.body) {
       return NextResponse.json(

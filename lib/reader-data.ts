@@ -57,6 +57,14 @@ export type ReaderProps = {
   nextHref?: string | null;
 };
 
+/** Log slow or failed provider steps; failures here are otherwise silent. */
+function logStep(label: string, started: number, error?: unknown): void {
+  const ms = Date.now() - started;
+  if (!error && ms < 3_000) return;
+  const reason = error instanceof Error ? error.message : error ? String(error) : "slow";
+  console.warn(`[reader] ${label} ${error ? "failed" : "ok"} after ${ms}ms: ${reason}`);
+}
+
 function mdChapterLabel(chapter: Chapter): string {
   if (chapter.chapter && chapter.title) return `${chapter.chapter}: ${chapter.title}`;
   if (chapter.chapter) return `Chapter ${chapter.chapter}`;
@@ -113,6 +121,9 @@ async function buildReaderPropsUncached(
   skipAtsu: boolean,
 ): Promise<ReaderProps> {
   const { source, ref } = parseMangaId(mangaId);
+  const tag = `${mangaId}/${chapterId}`;
+  const startedAll = Date.now();
+  let started = Date.now();
 
   let manga;
   let providerFailed = false;
@@ -120,9 +131,15 @@ async function buildReaderPropsUncached(
   try {
     [manga, atsuMatchData] = await Promise.all([
       fetchCatalogMangaWithFallback(mangaId, { withStats: false }),
-      getAtsuMatch(mangaId).catch(() => { providerFailed = true; return null; }),
+      getAtsuMatch(mangaId).catch((error) => {
+        logStep(`atsu match ${tag}`, started, error);
+        providerFailed = true;
+        return null;
+      }),
     ]);
+    logStep(`catalog+match ${tag}`, started);
   } catch (error) {
+    logStep(`catalog ${tag}`, started, error);
     if (isNotFoundError(error)) notFound();
     throw error;
   }
@@ -131,7 +148,11 @@ async function buildReaderPropsUncached(
   let targetNumber = atsuChapters.find((chapter) => chapter.id === chapterId)?.number
     ?? (typeof chapterNumber === "number" && Number.isFinite(chapterNumber) ? chapterNumber : null);
 
+  if (atsuMatchData && !atsuMatch) {
+    console.warn(`[reader] no atsu match ${tag}`);
+  }
   if (atsuMatch && !skipAtsu) {
+    started = Date.now();
     try {
       const atsuReader = await buildAtsuReader({
         mangaId: manga.id,
@@ -155,10 +176,13 @@ if (atsuReader && atsuReader.pages.length > 0) {
            nextHref: atsuReader.nextHref,
          };
        }
-    } catch {
+      logStep(`atsu chapter ${tag}`, started, atsuReader ? undefined : "no matching chapter");
+    } catch (error) {
+      logStep(`atsu chapter ${tag}`, started, error);
       providerFailed = true;
     }
   }
+  started = Date.now();
 
   // Native provider chapters need no MangaDex title match. Resolve that only
   // for legacy IDs or the final MangaDex fallback, not before image fetching.
@@ -219,9 +243,12 @@ prevHref: prev ? `/read/${manga.id}/${prev.id}` : null,
         }
       }
     }
-  } catch {
+  } catch (error) {
+    logStep(`weebcentral ${tag}`, started, error);
     providerFailed = true;
   }
+  logStep(`weebcentral ${tag}`, started, weebReader ? undefined : "no chapter");
+  started = Date.now();
 
 if (weebReader) {
      return {
@@ -292,9 +319,11 @@ prevHref: prev ? `/read/${manga.id}/${prev.id}` : null,
         }
       }
     }
-  } catch {
+  } catch (error) {
+    logStep(`mangakatana ${tag}`, started, error);
     providerFailed = true;
   }
+  logStep(`mangakatana ${tag}`, started, katanaReader ? undefined : "no chapter");
 
 if (katanaReader) {
      return {
@@ -315,6 +344,7 @@ if (katanaReader) {
 
   const mdRef = await resolveMdRef();
   const unavailable = () => {
+    logStep(`all providers ${tag}`, startedAll, "nothing found");
     if (providerFailed || targetNumber !== null) {
       throw new Error("Chapter providers are unavailable. Please try again shortly.");
     }

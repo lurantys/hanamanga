@@ -81,6 +81,17 @@ const atsuCacheStore = new Map<string, { expires: number; promise: Promise<unkno
 
 const ATSU_USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Hana/1.0";
 
+// Atsu shuffles a chapter's page order unless the API request carries the
+// fetch metadata its own site sends (found 2026-12-01: without
+// Sec-Fetch-Site: same-origin, page 0 came back as file 14, page 1 as 7, ...).
+const ATSU_API_HEADERS = {
+  "User-Agent": ATSU_USER_AGENT,
+  Accept: "application/json, text/plain, */*",
+  "Sec-Fetch-Site": "same-origin",
+  "Sec-Fetch-Mode": "cors",
+  "Sec-Fetch-Dest": "empty",
+};
+
 type AtsuFetchInit = { method?: string; headers?: Record<string, string>; signal?: AbortSignal };
 
 declare global {
@@ -128,7 +139,7 @@ async function atsuFetch<T>(path: string, params: AtsuParams = {}): Promise<T> {
   }
   const promise = (async () => {
     const res = await atsuUpstreamFetch(url, {
-      headers: { "User-Agent": ATSU_USER_AGENT },
+      headers: ATSU_API_HEADERS,
       signal: AbortSignal.timeout(8_000),
     });
     if (!res.ok) {
@@ -376,7 +387,7 @@ export async function fetchAtsuChapter(
     // Same reset the Mihon (Keiyoushi) extension uses, then one fresh fetch.
     await atsuUpstreamFetch(`${ATSU_API}/api/android/download`, {
       method: "HEAD",
-      headers: { "User-Agent": ATSU_USER_AGENT },
+      headers: ATSU_API_HEADERS,
       signal: AbortSignal.timeout(5_000),
     }).catch(() => {});
     atsuCacheStore.delete(atsuUrl("/api/read/chapter", { mangaId, chapterId }));

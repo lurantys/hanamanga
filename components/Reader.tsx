@@ -1817,7 +1817,10 @@ export function Reader({
                   aria-label="Previous page"
                   title="Previous page"
                   tabIndex={-1}
-                  className="absolute inset-y-0 left-0 z-10 w-1/3"
+                  // Clicking must not leave focus here: after a key press (e.g. Escape)
+                  // Chrome would draw a focus ring whose edge shows as a line.
+                  onMouseDown={(event) => event.preventDefault()}
+                  className="absolute inset-y-0 left-0 z-10 w-1/3 outline-none"
                 />
                 <button
                   type="button"
@@ -1825,7 +1828,8 @@ export function Reader({
                   aria-label="Next page"
                   title="Next page"
                   tabIndex={-1}
-                  className="absolute inset-y-0 right-0 z-10 w-1/3"
+                  onMouseDown={(event) => event.preventDefault()}
+                  className="absolute inset-y-0 right-0 z-10 w-1/3 outline-none"
                 />
               </>
             )}

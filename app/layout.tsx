@@ -23,7 +23,7 @@ const zenKaku = Zen_Kaku_Gothic_New({
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: "Hana — Manga & Webtoon Reader",
+  title: "Hana | Manga & Webtoon Reader",
   description:
     "Read manga, manhwa, manhua, and webtoons online with Hana. Discover new series and keep your reading in one place.",
   applicationName: "Hana",
@@ -43,13 +43,13 @@ export const metadata: Metadata = {
     type: "website",
     url: siteUrl,
     siteName: "Hana",
-    title: "Hana — Manga & Webtoon Reader",
+    title: "Hana | Manga & Webtoon Reader",
     description:
       "Read manga, manhwa, manhua, and webtoons online with Hana. Discover new series and keep your reading in one place.",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Hana — Manga & Webtoon Reader",
+    title: "Hana | Manga & Webtoon Reader",
     description:
       "Read manga, manhwa, manhua, and webtoons online with Hana. Discover new series and keep your reading in one place.",
   },

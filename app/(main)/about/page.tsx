@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   description:
     "About Hana — a modern manga, manhwa, manhua, and webtoon reader.",
   openGraph: {
-    title: "About — Hana",
+    title: "About | Hana",
     description:
       "About Hana — a modern manga, manhwa, manhua, and webtoon reader.",
     url: `${SITE_URL}/about`,

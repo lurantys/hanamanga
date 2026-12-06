@@ -18,15 +18,28 @@ function load(file, mocks) {
 }
 const cache = { unstable_cache: (fn) => fn };
 const chapter = { id: 'native-1', label: 'Chapter 1', number: 1, url: 'https://provider/chapter-1' };
-function scenario({ weeb = true, legacy = false, atsu = false, atsuDown = false, hint, weebDown = false, katanaDown = false } = {}) {
-  let matches = 0, legacyRef;
+const deadline = load('lib/deadline.ts', {});
+function scenario({ weeb = true, legacy = false, atsu = false, atsuDown = false, atsuWorks = false, chapterId, hint, weebDown = false, katanaDown = false } = {}) {
+  let matches = 0, legacyRef, atsuRead;
   const mocks = {
     'next/cache': cache,
     'next/navigation': { notFound: () => { throw new Error('not found'); }, redirect: () => { throw new Error('redirect'); } },
     '@/lib/source': { parseMangaId: () => ({ source: 'al', ref: '1' }) },
     '@/lib/catalog': { fetchCatalogMangaWithFallback: async () => ({ id: 'al:1', title: 'Title' }), isNotFoundError: () => false },
-    '@/lib/atsu': { buildAtsuReader: async () => { throw new Error('provider outage'); } },
+    '@/lib/deadline': deadline,
+    '@/lib/atsu': {
+      buildAtsuReader: async ({ chapterId: id }) => {
+        if (!atsuWorks) throw new Error('provider outage');
+        atsuRead = id;
+        return { chapterLabel: 'Chapter 1', chapterNumber: 1, chapters: [], pages: [{ id: 'p', image: '/api/atsu-image?u=p' }], prevHref: null, nextHref: null };
+      },
+      primaryScanlator: () => ({ id: 'group-b', name: 'B' }),
+    },
     '@/lib/mangadex': {
+      fetchChapterById: async (id) => {
+        assert.equal(id, '0515654a-5f31-4dc1-a4d3-14c9130a0b31');
+        return { id, chapter: '1' };
+      },
       fetchChapterReader: async (id) => {
         assert.equal(id, 'md-chapter', 'MangaDex must receive its own chapter ID');
         return { pages: ['page.jpg'], baseUrl: 'https://md', hash: 'hash' };
@@ -36,7 +49,10 @@ function scenario({ weeb = true, legacy = false, atsu = false, atsuDown = false,
     '@/lib/read': {
       getAtsuMatch: async () => {
         if (atsuDown) throw new Error('provider outage');
-        return atsu ? { match: { manga: { id: 'atsu-manga' } }, chapters: [{ id: 'atsu-chapter', number: 1 }] } : null;
+        return atsu ? { match: { manga: { id: 'atsu-manga', scanlators: [] } }, chapters: [
+          { id: 'atsu-chapter', number: 1, pageCount: 20, scanlationMangaId: 'group-a' },
+          { id: 'atsu-chapter-b', number: 1, pageCount: 20, scanlationMangaId: 'group-b' },
+        ] } : null;
       },
       getWeebLookup: async () => ({ manga: weeb ? {} : null, chapters: weeb ? [chapter] : [] }),
       getKatanaLookup: async () => ({ manga: {}, chapters: [chapter] }),
@@ -52,7 +68,8 @@ function scenario({ weeb = true, legacy = false, atsu = false, atsuDown = false,
       resolveLegacyChapter: async (_chapters, ref) => { legacyRef = ref; return chapter; },
     },
   };
-  return { run: () => load('lib/reader-data.ts', mocks).buildReaderProps('al:1', atsu || atsuDown ? 'atsu-chapter' : legacy ? 'old-uuid' : chapter.id, hint), counts: () => ({ matches, legacyRef }) };
+  const id = chapterId ?? (atsu || atsuDown ? 'atsu-chapter' : legacy ? 'old-uuid' : chapter.id);
+  return { run: () => load('lib/reader-data.ts', mocks).buildReaderProps('al:1', id, hint), counts: () => ({ matches, legacyRef, atsuRead }) };
 }
 (async () => {
   const titleMatching = load('lib/title.ts', {});
@@ -110,6 +127,17 @@ function scenario({ weeb = true, legacy = false, atsu = false, atsuDown = false,
     assert.equal(legacy.counts().matches, 1);
     assert.equal(legacy.counts().legacyRef, 'md-uuid', 'legacy resolution requires the MangaDex ref, not the catalog ID');
   }
+  // Saved links from a provider the title no longer uses must still open on Atsu.
+  for (const chapterId of ['c1', '0515654a-5f31-4dc1-a4d3-14c9130a0b31', 'gone-atsu-id']) {
+    const moved = scenario({ atsu: true, atsuWorks: true, chapterId, hint: chapterId === 'gone-atsu-id' ? 1 : undefined });
+    const data = await moved.run();
+    assert.equal(data.source, 'atsu', `${chapterId} should resolve on Atsu by chapter number`);
+    assert.equal(moved.counts().atsuRead, 'atsu-chapter-b', 'prefer the main scanlation group');
+    assert.equal(data.currentChapterId, 'atsu-chapter-b');
+  }
+  const never = new Promise(() => {});
+  assert.equal(await deadline.withDeadline(never, 20, 'stuck').catch((error) => error.name), 'DeadlineError',
+    'a provider call that never settles must not hang the page');
   let resolved;
   const preload = load('app/api/preload-chapter/route.ts', {
     'next/server': { NextResponse: { json: (body) => body } },

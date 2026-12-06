@@ -16,6 +16,7 @@ import { StarRating } from "@/components/StarRating";
 import { ctaPrimary } from "@/lib/ui";
 import { externalLinks } from "@/lib/external-links";
 import {
+  chapterNumberQuery,
   statusLabel,
   truncate,
   type Chapter,
@@ -37,6 +38,7 @@ import {
   isAniListDownError,
 } from "@/lib/anilist";
 import { parseMangaId } from "@/lib/source";
+import { withDeadline } from "@/lib/deadline";
 import { toCatalogChapter } from "@/lib/mangakatana";
 import { toWeebCatalogChapter } from "@/lib/weebcentral";
 
@@ -45,6 +47,12 @@ type MangaPageProps = {
 };
 
 export const revalidate = 3600;
+
+// Every provider call in this ISR render gets a hard deadline: a call that
+// never settles would otherwise hang this page for all visitors (Cloudflare
+// gives up after 100s), so keep the worst case well under that.
+const CATALOG_DEADLINE_MS = 25_000;
+const PROVIDER_DEADLINE_MS = 20_000;
 export const generateStaticParams = async () => [];
 
 export async function generateMetadata({
@@ -53,7 +61,7 @@ export async function generateMetadata({
   const { id } = await params;
   let manga;
   try {
-    manga = await fetchCatalogMangaWithFallback(id);
+    manga = await withDeadline(fetchCatalogMangaWithFallback(id), CATALOG_DEADLINE_MS, "catalog");
   } catch (error) {
     if (isAniListDownError(error)) {
       return {
@@ -82,8 +90,8 @@ export default async function MangaPage({ params }: MangaPageProps) {
   let atsuMatchData;
   try {
     [manga, atsuMatchData] = await Promise.all([
-      fetchCatalogMangaWithFallback(id),
-      getAtsuMatch(id).catch(() => null),
+      withDeadline(fetchCatalogMangaWithFallback(id), CATALOG_DEADLINE_MS, "catalog"),
+      withDeadline(getAtsuMatch(id), PROVIDER_DEADLINE_MS, "atsu match").catch(() => null),
     ]);
   } catch (error) {
     if (isNotFoundError(error)) notFound();
@@ -135,20 +143,22 @@ export default async function MangaPage({ params }: MangaPageProps) {
   let aggregate: Awaited<ReturnType<typeof getMdAggregate>> | null = null;
   if (!usableAtsu) {
     const [weebResult, katanaResult] = await Promise.all([
-      getWeebLookup(manga).catch(() => null),
-      getKatanaLookup(manga).catch(() => null),
+      withDeadline(getWeebLookup(manga), PROVIDER_DEADLINE_MS, "weebcentral").catch(() => null),
+      withDeadline(getKatanaLookup(manga), PROVIDER_DEADLINE_MS, "mangakatana").catch(() => null),
     ]);
     weebChapters = weebResult?.chapters.map(toWeebCatalogChapter) ?? [];
     katanaChapters = katanaResult?.chapters.map(toCatalogChapter) ?? [];
     if (weebChapters.length === 0 && katanaChapters.length === 0) {
       try {
         const mdRef =
-          source === "mangadex" ? ref : await mdRefForManga(manga);
+          source === "mangadex"
+            ? ref
+            : await withDeadline(mdRefForManga(manga), PROVIDER_DEADLINE_MS, "mangadex match");
         if (mdRef) {
-          [feed, aggregate] = await Promise.all([
+          [feed, aggregate] = await withDeadline(Promise.all([
             getMdFeed(mdRef),
             getMdAggregate(mdRef),
-          ]);
+          ]), PROVIDER_DEADLINE_MS, "mangadex feed");
         } else {
           feed = null;
           aggregate = null;
@@ -268,7 +278,7 @@ export default async function MangaPage({ params }: MangaPageProps) {
       />
     ) : (
       <Link
-        href={`/read/${id}/${readTarget.id}`}
+        href={`/read/${id}/${readTarget.id}${"scanlationMangaId" in readTarget ? (readTarget.number != null ? `?chapter=${readTarget.number}` : "") : chapterNumberQuery(readTarget)}`}
         className={ctaPrimary}
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden>

@@ -8,7 +8,7 @@ import { chipButton, focusRing } from "@/lib/ui";
 import { markAllRead, markMangaRead, useMangaRead, useReadChapters } from "@/lib/read-state";
 import { clearProgress, getProgress, saveProgress } from "@/lib/progress";
 import { estimateChapterSeconds, formatEta, useSecPerPage } from "@/lib/eta";
-import type { Chapter } from "@/lib/mangadex";
+import { chapterNumberQuery, type Chapter } from "@/lib/mangadex";
 
 type VolumeGroup = { volume: string | null; chapters: Chapter[] };
 
@@ -190,7 +190,7 @@ export function MangaChapterList({
                       </a>
                     ) : (
                       <Link
-                        href={`/read/${mangaId}/${chapter.id}`}
+                        href={`/read/${mangaId}/${chapter.id}${chapterNumberQuery(chapter)}`}
                         prefetch={false}
                         className={chipButton}
                       >

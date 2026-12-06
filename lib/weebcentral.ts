@@ -279,6 +279,7 @@ export function toWeebCatalogChapter(chapter: WeebChapter): Chapter {
     title: chapter.label,
     volume: null,
     chapter: null,
+    number: chapter.number,
     pages: 0,
     translatedLanguage: "en",
     externalUrl: null,

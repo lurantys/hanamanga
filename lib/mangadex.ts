@@ -35,7 +35,18 @@ export type Chapter = {
   translatedLanguage: string;
   externalUrl?: string | null;
   publishedAt?: string;
+  /** Chapter number for providers whose label is shown instead of `chapter`. */
+  number?: number | null;
 };
+
+/**
+ * `?chapter=N` hint for a reader link, so the reader can still find the
+ * chapter by number on another provider when this ID's provider fails.
+ */
+export function chapterNumberQuery(chapter: { chapter?: string | null; number?: number | null }): string {
+  const value = chapter.number ?? (chapter.chapter != null && chapter.chapter.trim() !== "" ? Number(chapter.chapter) : null);
+  return value != null && Number.isFinite(value) ? `?chapter=${value}` : "";
+}
 
 export type VolumeChapter = {
   id: string;

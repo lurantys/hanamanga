@@ -1,11 +1,13 @@
 import { notFound, redirect, unstable_rethrow } from "next/navigation";
 import { unstable_cache } from "next/cache";
 import {
+  fetchChapterById,
   fetchChapterReader,
   chapterPageUrl,
   type Chapter,
 } from "@/lib/mangadex";
-import { buildAtsuReader } from "@/lib/atsu";
+import { buildAtsuReader, primaryScanlator, type AtsuChapter, type AtsuManga } from "@/lib/atsu";
+import { withDeadline } from "@/lib/deadline";
 import {
   fetchCatalogMangaWithFallback,
   isNotFoundError,
@@ -63,6 +65,46 @@ function logStep(label: string, started: number, error?: unknown): void {
   if (!error && ms < 3_000) return;
   const reason = error instanceof Error ? error.message : error ? String(error) : "slow";
   console.warn(`[reader] ${label} ${error ? "failed" : "ok"} after ${ms}ms: ${reason}`);
+}
+
+// Upper bounds per provider step, so one stuck upstream call cannot hold the
+// reader past Cloudflare's 100s origin timeout.
+const STEP_DEADLINE_MS = 20_000;
+const LOOKUP_DEADLINE_MS = 8_000;
+
+const MANGADEX_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const KATANA_ID = /^c(\d+(?:\.\d+)?)$/;
+
+/**
+ * Chapter number for an ID saved from another provider (a reading-history or
+ * library link from before the title switched providers). Without it, no other
+ * provider can find the chapter and the reader fails.
+ */
+async function inferChapterNumber(chapterId: string): Promise<number | null> {
+  const katana = chapterId.match(KATANA_ID);
+  if (katana) return Number(katana[1]);
+  if (!MANGADEX_ID.test(chapterId)) return null;
+  try {
+    const chapter = await withDeadline(fetchChapterById(chapterId), LOOKUP_DEADLINE_MS, "mangadex chapter");
+    const number = chapter.chapter != null ? Number(chapter.chapter) : NaN;
+    return Number.isFinite(number) ? number : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Atsu chapter with this number, preferring the title's main scanlation group. */
+function atsuChapterByNumber(
+  manga: AtsuManga,
+  chapters: AtsuChapter[],
+  number: number,
+): AtsuChapter | null {
+  const matches = chapters.filter(
+    (chapter) => chapter.number != null && Math.abs(chapter.number - number) < 1e-9 && chapter.pageCount > 0,
+  );
+  if (!matches.length) return null;
+  const primaryId = primaryScanlator(manga.scanlators, chapters)?.id;
+  return matches.find((chapter) => chapter.scanlationMangaId === primaryId) ?? matches[0];
 }
 
 function mdChapterLabel(chapter: Chapter): string {
@@ -130,8 +172,8 @@ async function buildReaderPropsUncached(
   let atsuMatchData: Awaited<ReturnType<typeof getAtsuMatch>>;
   try {
     [manga, atsuMatchData] = await Promise.all([
-      fetchCatalogMangaWithFallback(mangaId, { withStats: false }),
-      getAtsuMatch(mangaId).catch((error) => {
+      withDeadline(fetchCatalogMangaWithFallback(mangaId, { withStats: false }), STEP_DEADLINE_MS, "catalog"),
+      withDeadline(getAtsuMatch(mangaId), STEP_DEADLINE_MS, "atsu match").catch((error) => {
         logStep(`atsu match ${tag}`, started, error);
         providerFailed = true;
         return null;
@@ -145,21 +187,29 @@ async function buildReaderPropsUncached(
   }
   const atsuMatch = atsuMatchData?.match ?? null;
   const atsuChapters = atsuMatchData?.chapters ?? [];
-  let targetNumber = atsuChapters.find((chapter) => chapter.id === chapterId)?.number
+  const exactAtsuChapter = atsuChapters.find((chapter) => chapter.id === chapterId) ?? null;
+  let targetNumber = exactAtsuChapter?.number
     ?? (typeof chapterNumber === "number" && Number.isFinite(chapterNumber) ? chapterNumber : null);
+  if (targetNumber === null && !exactAtsuChapter) {
+    targetNumber = await inferChapterNumber(chapterId);
+  }
 
   if (atsuMatchData && !atsuMatch) {
     console.warn(`[reader] no atsu match ${tag}`);
   }
+  const atsuTarget = exactAtsuChapter
+    ?? (atsuMatch && targetNumber !== null
+      ? atsuChapterByNumber(atsuMatch.manga, atsuChapters, targetNumber)
+      : null);
   if (atsuMatch && !skipAtsu) {
     started = Date.now();
     try {
-      const atsuReader = await buildAtsuReader({
+      const atsuReader = atsuTarget ? await withDeadline(buildAtsuReader({
         mangaId: manga.id,
         atsuMangaId: atsuMatch.manga.id,
         atsuChapters,
-        chapterId,
-      });
+        chapterId: atsuTarget.id,
+      }), STEP_DEADLINE_MS, "atsu chapter") : null;
 if (atsuReader && atsuReader.pages.length > 0) {
           return {
            mangaId: manga.id,
@@ -169,7 +219,7 @@ if (atsuReader && atsuReader.pages.length > 0) {
            mangaHref: `/manga/${manga.id}`,
            chapterLabel: atsuReader.chapterLabel,
            chapterNumber: atsuReader.chapterNumber,
-           currentChapterId: chapterId,
+           currentChapterId: atsuTarget!.id,
            chapters: atsuReader.chapters,
            pages: atsuReader.pages,
            prevHref: atsuReader.prevHref,
@@ -202,7 +252,7 @@ if (atsuReader && atsuReader.pages.length > 0) {
   } | null = null;
 
   try {
-    const lookup = await getWeebLookup(manga);
+    const lookup = await withDeadline(getWeebLookup(manga), STEP_DEADLINE_MS, "weebcentral lookup");
     if (lookup.manga && lookup.chapters.length > 0) {
       let current =
         lookup.chapters.find((chapter) => chapter.id === chapterId) ?? null;
@@ -217,7 +267,7 @@ if (atsuReader && atsuReader.pages.length > 0) {
       }
       if (current) {
         targetNumber = current.number;
-        const pages = await fetchWeebPages(current.url).catch(
+        const pages = await withDeadline(fetchWeebPages(current.url), STEP_DEADLINE_MS, "weebcentral pages").catch(
           () => [] as string[],
         );
         if (!pages.length) providerFailed = true;
@@ -278,7 +328,7 @@ if (weebReader) {
   } | null = null;
 
   try {
-    const lookup = await getKatanaLookup(manga);
+    const lookup = await withDeadline(getKatanaLookup(manga), STEP_DEADLINE_MS, "mangakatana lookup");
     if (lookup.manga && lookup.chapters.length > 0) {
       let current =
         lookup.chapters.find((chapter) => chapter.id === chapterId) ?? null;
@@ -293,7 +343,7 @@ if (weebReader) {
       }
       if (current) {
         targetNumber = current.number;
-        const pages = await fetchKatanaPages(lookup.manga, current).catch(
+        const pages = await withDeadline(fetchKatanaPages(lookup.manga, current), STEP_DEADLINE_MS, "mangakatana pages").catch(
           () => [] as string[],
         );
         if (!pages.length) providerFailed = true;

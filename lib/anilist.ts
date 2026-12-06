@@ -1,5 +1,6 @@
 import { toMangaId } from "./source";
 import { GENRES } from "./genres";
+import { TtlCache } from "./ttl-cache";
 import type { Manga, MangaListResult } from "./mangadex";
 
 const API = "https://graphql.anilist.co";
@@ -243,10 +244,7 @@ function retryDelay(attempt: number): number {
   return 1000 * 2 ** attempt;
 }
 
-const anilistCache = new Map<
-  string,
-  { expires: number; promise: Promise<unknown> }
->();
+const anilistCache = new TtlCache<{ expires: number; promise: Promise<unknown> }>(500);
 
 export class AniListError extends Error {
   status: number;

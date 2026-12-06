@@ -1,5 +1,6 @@
 import { tagIdFor } from "./genres";
 import { proxiedMangadexCover } from "./cover-proxy";
+import { TtlCache } from "./ttl-cache";
 
 const API = "https://api.mangadex.org";
 export const UPLOADS = "https://uploads.mangadex.org";
@@ -146,7 +147,7 @@ export class MangaDexError extends Error {
 }
 
 const CACHE_TTL = 60_000;
-const cacheStore = new Map<string, { expires: number; promise: Promise<unknown> }>();
+const cacheStore = new TtlCache<{ expires: number; promise: Promise<unknown> }>(500);
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));

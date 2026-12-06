@@ -1,12 +1,13 @@
 import { fetchFeed, type Chapter } from "./mangadex";
 import { normalizeTitleKey, sameTitle } from "./title";
+import { TtlCache } from "./ttl-cache";
 
 const BASE = "https://mangakatana.com";
 const USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Hana/1.0";
 
 const CACHE_TTL = 60_000;
-const cacheStore = new Map<string, { expires: number; promise: Promise<unknown> }>();
+const cacheStore = new TtlCache<{ expires: number; promise: Promise<unknown> }>(150);
 
 export class MangaKatanaError extends Error {
   status: number;

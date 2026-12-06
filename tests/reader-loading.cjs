@@ -73,6 +73,26 @@ function scenario({ weeb = true, legacy = false, atsu = false, atsuDown = false,
 }
 (async () => {
   const titleMatching = load('lib/title.ts', {});
+  const ttlCache = load('lib/ttl-cache.ts', {});
+  {
+    const realNow = Date.now;
+    let now = 1_000;
+    Date.now = () => now;
+    try {
+      const store = new ttlCache.TtlCache(2);
+      store.set('a', { expires: now + 60_000 });
+      store.set('b', { expires: now + 60_000 });
+      store.set('c', { expires: now + 60_000 });
+      assert.equal(store.size, 2, 'the cache never grows past its limit');
+      assert.equal(store.get('a'), undefined, 'the oldest entry is evicted first');
+      now += 61_000;
+      assert.equal(store.get('b'), undefined, 'expired entries are not served');
+      store.set('d', { expires: now + 60_000 });
+      assert.equal(store.size, 1, 'expired entries are freed, not kept forever');
+    } finally {
+      Date.now = realNow;
+    }
+  }
   assert.equal(titleMatching.sameTitle(['One Piece'], ['One Piece Episode Ace']), false);
   assert.equal(titleMatching.sameTitle(['Demon Slayer: Kimetsu no Yaiba', 'Kimetsu no Yaiba'], ['Kimetsu no Yaiba']), true);
   assert.equal(titleMatching.sameTitle(['Kimetsu no Yaiba'], ['Kimetsu no Yaiba: Tomioka Giyuu Gaiden']), false);
@@ -88,14 +108,14 @@ function scenario({ weeb = true, legacy = false, atsu = false, atsuDown = false,
         <h3 class="title"><a href="https://mangakatana.com/manga/gaiden.22558">Kimetsu no Yaiba: Tomioka Giyuu Gaiden</a></h3>
         <div class="chapters"><table><tr><a href="https://mangakatana.com/manga/kimetsu-no-yaiba.16355/c1">Chapter 1: Cruelty</a><div class="update_time">2020-01-01</div></tr></table>`);
     };
-    const katana = load('lib/mangakatana.ts', { './title': titleMatching, './mangadex': {} });
+    const katana = load('lib/mangakatana.ts', { './title': titleMatching, './mangadex': {}, './ttl-cache': ttlCache });
     const manga = await katana.findKatanaManga('Demon Slayer: Kimetsu no Yaiba');
     assert.equal(manga.id, 16355, 'redirected searches must use the series itself, never related manga');
     const chapters = await katana.fetchKatanaChapters(manga);
     assert.equal(chapters[0].label, 'Chapter 1: Cruelty');
     assert.equal(calls, 2, 'retry empty responses and reuse the redirected series response');
     global.fetch = async () => new Response('<h3 class="title"><a href="https://mangakatana.com/manga/one-piece.49">One Piece</a></h3>');
-    const unrelatedPage = load('lib/mangakatana.ts', { './title': titleMatching, './mangadex': {} });
+    const unrelatedPage = load('lib/mangakatana.ts', { './title': titleMatching, './mangadex': {}, './ttl-cache': ttlCache });
     assert.deepEqual(await unrelatedPage.searchKatanaManga('One Piece'), [], 'recommendations are not search results');
   } finally {
     global.fetch = originalFetch;

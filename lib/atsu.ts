@@ -1,4 +1,5 @@
 import { sameTitle } from "./title";
+import { TtlCache } from "./ttl-cache";
 
 const ATSU_API = "https://atsu.moe";
 export const ATSU_CDN = "https://cdn.atsu.moe";
@@ -77,7 +78,7 @@ export type AtsuMatch = {
 type LinkMap = Record<string, string> | undefined;
 
 const ATSU_CACHE_TTL = 60_000;
-const atsuCacheStore = new Map<string, { expires: number; promise: Promise<unknown> }>();
+const atsuCacheStore = new TtlCache<{ expires: number; promise: Promise<unknown> }>(500);
 
 const ATSU_USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Hana/1.0";
 

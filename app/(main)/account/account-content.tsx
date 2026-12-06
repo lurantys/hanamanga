@@ -7,7 +7,6 @@ import { useSearchParams, useRouter } from "next/navigation";
 import { AniListIcon, MalIcon } from "@/components/BrandIcons";
 import { useAuth, getDisplayName } from "@/lib/auth";
 import { RouteSkeleton } from "@/components/RouteSkeleton";
-import { CustomSelect } from "@/components/CustomSelect";
 import { LoadingIcon } from "@/components/LoadingIcon";
 import {
   DEFAULT_READER_SETTINGS,
@@ -167,7 +166,7 @@ export default function AccountContent() {
     id: "hana-local-preview",
     email: "reader@hana.local",
     user_metadata: { display_name: "Hana Reader" },
-    identities: [{ provider: "email" }, { provider: "google" }],
+    identities: [{ provider: "email" }, { provider: "google" }]
   } as unknown as User;
   const user = previewMode ? previewUser : auth.user;
   const loading = previewMode ? false : auth.loading;
@@ -187,6 +186,7 @@ export default function AccountContent() {
   const [syncing, setSyncing] = useState(false);
   const [syncResult, setSyncResult] = useState<string | null>(null);
   const [lastSummary, setLastSummary] = useState<SyncSummary | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
 
   const [editingName, setEditingName] = useState(false);
   const [nameValue, setNameValue] = useState("");
@@ -306,12 +306,13 @@ export default function AccountContent() {
         );
       }
       setRefreshKey((key) => key + 1);
+      setLastSyncedAt(new Date().toISOString());
     } catch {
       setSyncResult("Sync failed — try again.");
     } finally {
       setSyncing(false);
     }
-  }, [setSyncing, setSyncResult, setLastSummary, setRefreshKey]);
+  }, [setSyncing, setSyncResult, setLastSummary, setRefreshKey, setLastSyncedAt]);
 
   if (loading) return <RouteSkeleton kind="account" />;
 
@@ -336,162 +337,188 @@ export default function AccountContent() {
     );
   }
 
+  const syncBadge = lastSyncedAt ? `Synced ${timeAgo(lastSyncedAt, now)}` : "Auto-sync on";
+  const providerLabel = (provider: string) => (provider === "anilist" ? "AniList" : "MyAnimeList");
+
   return (
     <main className="min-h-screen bg-[#09090b] pb-24">
       <div className="mx-auto max-w-5xl px-4 pt-header sm:px-6 lg:px-8">
-        <header className="grid items-start gap-7 border-b border-white/10 pb-7 sm:gap-8 sm:pb-8 lg:grid-cols-2 lg:gap-5">
-          <div className="flex min-w-0 items-center gap-5 sm:gap-6">
-            <span className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-zinc-900 text-base font-bold text-zinc-200 sm:h-24 sm:w-24">
-              {avatar?.url ? (
-                <Image
-                  src={avatar.url}
-                  alt={user.email ?? "Account"}
-                  width={96}
-                  height={96}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <span className="flex h-full w-full items-center justify-center">
-                  {(displayName ?? user.email ?? "U").charAt(0).toUpperCase()}
-                </span>
-              )}
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="mb-2 text-xs font-medium uppercase tracking-widest text-zinc-500">Your Hana account</p>
-              <div className="flex items-center gap-2">
-                <h1 className="truncate text-3xl font-bold tracking-tight text-white sm:text-4xl">
-                  {displayName ?? "Account"}
-                </h1>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNameValue(displayName ?? "");
-                    setEditingName(true);
-                    setNameError(null);
-                  }}
-                  aria-label="Edit display name"
-                  className="rounded-md p-1.5 text-zinc-500 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="h-4 w-4"
-                    aria-hidden
-                  >
-                    <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
-                  </svg>
-                </button>
-              </div>
-              {editingName ? (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    setNameSaving(true);
-                    setNameError(null);
-                    void updateDisplayName(nameValue).then(({ error }) => {
-                      setNameSaving(false);
-                      if (error) {
-                        setNameError(error);
-                      } else {
-                        setEditingName(false);
-                      }
-                    });
-                  }}
-                  className="mt-2 flex flex-wrap items-center gap-2"
-                >
-                  <input
-                    autoFocus
-                    aria-label="Display name"
-                    maxLength={80}
-                    value={nameValue}
-                    onChange={(e) => setNameValue(e.target.value)}
-                    className="min-w-0 w-full rounded-lg border border-white/10 bg-zinc-900/60 px-2 py-1 text-[16px] text-zinc-100 outline-none transition-colors duration-200 placeholder:text-zinc-500 hover:border-white/25 focus:border-red-400/50 sm:text-sm"
-                    placeholder="Display name"
+        <header className="relative">
+          <div
+            aria-hidden
+            className="relative h-36 overflow-hidden rounded-3xl bg-zinc-900 sm:h-44"
+          >
+            {avatar?.url && (
+              <Image
+                src={avatar.url}
+                alt=""
+                fill
+                sizes="1024px"
+                className="scale-125 object-cover opacity-45 blur-3xl saturate-150"
+              />
+            )}
+            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(239,68,68,0.22),transparent_60%)]" />
+            <div className="absolute inset-0 bg-gradient-to-b from-transparent via-[#09090b]/25 to-[#09090b]" />
+          </div>
+
+          <div className="relative -mt-14 flex flex-col gap-5 px-1 sm:-mt-16 sm:flex-row sm:items-end sm:justify-between sm:px-6">
+            <div className="flex min-w-0 items-end gap-4 sm:gap-5">
+              <span className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-3xl bg-zinc-900 text-2xl font-bold text-zinc-200 shadow-2xl shadow-black/60 ring-4 ring-[#09090b] sm:h-28 sm:w-28">
+                {avatar?.url ? (
+                  <Image
+                    src={avatar.url}
+                    alt={displayName ?? "Account"}
+                    width={112}
+                    height={112}
+                    className="h-full w-full object-cover"
                   />
-                  <button
-                    type="submit"
-                    disabled={nameSaving}
-                    className="text-xs font-semibold text-red-400 transition-colors duration-200 hover:text-red-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-                  >
-                    {nameSaving ? "Saving…" : "Save"}
-                  </button>
+                ) : (
+                  <span className="flex h-full w-full items-center justify-center bg-gradient-to-br from-red-500/30 to-zinc-900">
+                    {(displayName ?? user.email ?? "U").charAt(0).toUpperCase()}
+                  </span>
+                )}
+              </span>
+              <div className="min-w-0 flex-1 pb-1">
+                <div className="flex items-center gap-1.5">
+                  <h1 className="truncate text-3xl font-bold tracking-tight text-white sm:text-4xl">
+                    {displayName ?? "Account"}
+                  </h1>
                   <button
                     type="button"
                     onClick={() => {
-                      setEditingName(false);
+                      setNameValue(displayName ?? "");
+                      setEditingName(true);
                       setNameError(null);
                     }}
-                    className="text-xs font-semibold text-zinc-500 hover:text-zinc-300"
+                    aria-label="Edit display name"
+                    className="rounded-md p-1.5 text-zinc-500 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
                   >
-                    Cancel
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden>
+                      <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+                    </svg>
                   </button>
-                  {nameError && (
-                    <span className="text-xs text-red-400">{nameError}</span>
-                  )}
-                </form>
-              ) : (
-                <p className="mt-1.5 break-all text-sm text-zinc-400">
-                  {user.email}
-                </p>
-              )}
-            </div>
-          </div>
-          <section className="min-w-0 rounded-2xl border border-white/10 bg-zinc-900/25 p-5" aria-labelledby="reading-stats-heading">
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <h2 id="reading-stats-heading" className="text-sm font-semibold text-white">Reading stats</h2>
-              <Link href="/library" className="rounded text-xs text-zinc-400 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500">Open library <span aria-hidden>↗</span></Link>
-            </div>
-            <dl className="grid grid-cols-2">
-              {[
-                { value: libraryStats.total, label: "Titles saved" },
-                { value: libraryStats.reading, label: "Currently reading" },
-                { value: libraryStats.finished, label: "Completed" },
-                { value: libraryStats.chapters, label: "Chapters read" },
-              ].map(({ value, label }, index) => (
-                <div
-                  key={label}
-                  className={`flex min-w-0 flex-col-reverse gap-1.5 py-3 ${index % 2 === 1 ? "border-l border-white/[0.07] pl-5" : "pr-5"} ${index > 1 ? "border-t border-white/[0.07]" : ""}`}
-                >
-                  <dt className="text-xs text-zinc-400">{label}</dt>
-                  <dd className="text-3xl font-semibold leading-none tracking-tight tabular-nums text-white">{value.toLocaleString("en")}</dd>
                 </div>
-              ))}
-            </dl>
-            <p className="mt-3 text-[11px] leading-relaxed text-zinc-500">Reading and completion counts include titles outside your saved library.</p>
-          </section>
+                {editingName ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      setNameSaving(true);
+                      setNameError(null);
+                      void updateDisplayName(nameValue).then(({ error }) => {
+                        setNameSaving(false);
+                        if (error) {
+                          setNameError(error);
+                        } else {
+                          setEditingName(false);
+                        }
+                      });
+                    }}
+                    className="mt-2 flex flex-wrap items-center gap-2"
+                  >
+                    <input
+                      autoFocus
+                      aria-label="Display name"
+                      maxLength={80}
+                      value={nameValue}
+                      onChange={(e) => setNameValue(e.target.value)}
+                      className="min-w-0 w-full max-w-xs rounded-lg border border-white/10 bg-zinc-900/60 px-2.5 py-1.5 text-[16px] text-zinc-100 outline-none transition-colors duration-200 placeholder:text-zinc-500 hover:border-white/25 focus:border-red-400/50 sm:text-sm"
+                      placeholder="Display name"
+                    />
+                    <button
+                      type="submit"
+                      disabled={nameSaving}
+                      className="text-xs font-semibold text-red-400 transition-colors duration-200 hover:text-red-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                    >
+                      {nameSaving ? "Saving…" : "Save"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingName(false);
+                        setNameError(null);
+                      }}
+                      className="text-xs font-semibold text-zinc-500 hover:text-zinc-300"
+                    >
+                      Cancel
+                    </button>
+                    {nameError && <span className="text-xs text-red-400">{nameError}</span>}
+                  </form>
+                ) : (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                    <span className={badge}>Member since {memberSince}</span>
+                    {user.email_confirmed_at && (
+                      <span className={badge}>
+                        <CheckIcon className="h-3 w-3 text-emerald-400" />
+                        Verified
+                      </span>
+                    )}
+                    <span className={badge}>
+                      <span className="relative flex h-1.5 w-1.5">
+                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60 motion-reduce:hidden" />
+                        <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                      </span>
+                      {syncBadge}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+            <button
+              onClick={handleSync}
+              disabled={syncing}
+              className="inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-full bg-white px-4 py-2 text-sm font-semibold text-zinc-950 shadow-lg shadow-black/40 transition-colors hover:bg-white/85 disabled:cursor-not-allowed disabled:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[#09090b] sm:mb-1 sm:self-end"
+            >
+              {syncing ? <LoadingIcon className="h-4 w-4" /> : <SyncIcon className="h-3.5 w-3.5" />}
+              {syncing ? "Syncing…" : "Sync now"}
+            </button>
+          </div>
         </header>
 
+        {syncResult && (
+          <div aria-live="polite" className={`${card} mt-6 px-5 py-4`}>
+            {lastSummary && lastSummary.providers.length > 0 && (
+              <div className="mb-2.5 flex flex-wrap gap-2">
+                {lastSummary.providers.map((provider) => (
+                  <span
+                    key={provider.provider}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${
+                      provider.error
+                        ? "bg-red-500/10 text-red-300 ring-red-500/25"
+                        : "bg-emerald-500/10 text-emerald-300 ring-emerald-500/20"
+                    }`}
+                  >
+                    <CheckIcon className={`h-3 w-3 ${provider.error ? "rotate-45" : ""}`} />
+                    {providerLabel(provider.provider)} {provider.error ? "failed" : "synced"}
+                  </span>
+                ))}
+              </div>
+            )}
+            <p className={`text-sm ${syncResult.startsWith("Synced,") ? "text-red-300" : "text-zinc-300"}`}>
+              {syncResult}
+            </p>
+          </div>
+        )}
+
         {importOk && error ? (
-          <p className="mt-6 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
+          <p className="mt-6 rounded-xl bg-red-500/10 px-4 py-3 text-sm text-red-300 ring-1 ring-inset ring-red-500/25">
             {error === "api_error_403" || error === "api_error_500"
               ? "The provider API is currently unavailable — try again later."
-              : `Could not import your ${
-                  importOk === "anilist" ? "AniList" : "MyAnimeList"
-                } list. Please try again.`}
+              : `Could not import your ${importOk === "anilist" ? "AniList" : "MyAnimeList"} list. Please try again.`}
           </p>
         ) : importOk ? (
-          <p className="mt-6 rounded-lg border border-white/15 bg-zinc-900/60 px-3 py-2 text-sm text-zinc-100">
+          <p className={`${card} mt-6 px-4 py-3 text-sm text-zinc-100`}>
             {importedCount !== null && importedCount > 0
-              ? `Imported ${importedCount} title${
-                  importedCount === 1 ? "" : "s"
-                } from your ${
+              ? `Imported ${importedCount} title${importedCount === 1 ? "" : "s"} from your ${
                   importOk === "anilist" ? "AniList" : "MyAnimeList"
                 } list — check your library.`
-              : `Your ${
-                  importOk === "anilist" ? "AniList" : "MyAnimeList"
-                } list was empty.`}
+              : `Your ${importOk === "anilist" ? "AniList" : "MyAnimeList"} list was empty.`}
           </p>
         ) : null}
         {error && !importOk && (
-          <p className="mt-6 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
+          <p className="mt-6 rounded-xl bg-red-500/10 px-4 py-3 text-sm text-red-300 ring-1 ring-inset ring-red-500/25">
             {error === "mal_state_failed" || error === "anilist_state_failed"
               ? "The connection request expired or was interrupted — please try again."
-              : error === "mal_token_failed" ||
-                  error === "anilist_token_failed"
+              : error === "mal_token_failed" || error === "anilist_token_failed"
                 ? "The service could not connect to Hana. Please try again later."
                 : error === "sign_in_required"
                   ? "Please sign in first, then connect the service."
@@ -499,85 +526,43 @@ export default function AccountContent() {
           </p>
         )}
 
-        <div className="mt-8 grid gap-4 sm:mt-9 lg:grid-cols-2 lg:gap-5">
-          <section className="rounded-2xl border border-white/10 bg-zinc-950/55 px-5 py-4 sm:px-6 lg:col-span-2" aria-labelledby="cloud-sync-heading">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex min-w-0 items-start gap-3">
-                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center text-zinc-400">
-                  <SyncIcon className="h-4 w-4" />
+        <section className="mt-10" aria-labelledby="reading-stats-heading">
+          <div className="mb-3 flex items-center justify-between gap-3 px-1">
+            <h2 id="reading-stats-heading" className="flex items-center gap-1.5 text-sm font-semibold text-white">
+              Reading stats
+              <InfoTip text="Reading and completion counts include titles outside your saved library." />
+            </h2>
+            <Link href="/library" className="rounded text-xs text-zinc-400 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500">
+              Open library <span aria-hidden>↗</span>
+            </Link>
+          </div>
+          <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {[
+              { value: libraryStats.total, label: "Titles saved", icon: "bookmark" },
+              { value: libraryStats.reading, label: "Currently reading", icon: "book" },
+              { value: libraryStats.finished, label: "Completed", icon: "check" },
+              { value: libraryStats.chapters, label: "Chapters read", icon: "pages" },
+            ].map(({ value, label, icon }) => (
+              <div key={label} className={`${card} p-4 sm:p-5`}>
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-red-500/10 text-red-400 ring-1 ring-inset ring-red-500/20">
+                  <StatIcon name={icon} />
                 </span>
-                <div>
-                  <h2 id="cloud-sync-heading" className="text-sm font-semibold text-white">Cloud sync</h2>
-                  <p className="mt-0.5 text-sm text-zinc-400">
-                    Your library, progress, and reader preferences sync automatically across devices.
-                  </p>
+                <div className="mt-5 flex flex-col-reverse gap-1">
+                  <dt className="text-xs text-zinc-400">{label}</dt>
+                  <dd className="text-3xl font-semibold leading-none tracking-tight tabular-nums text-white sm:text-4xl">
+                    {value.toLocaleString("en")}
+                  </dd>
                 </div>
               </div>
-              <button
-                onClick={handleSync}
-                disabled={syncing}
-                className="inline-flex shrink-0 self-start items-center justify-center gap-2 rounded-lg sm:self-center border border-white/15 px-3 py-2 text-sm font-medium text-zinc-300 transition-colors hover:border-red-500/50 hover:text-white disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
-              >
-                {syncing ? (
-                  <>
-                    <LoadingIcon className="h-4 w-4" />
-                    Syncing…
-                  </>
-                ) : (
-                  <>
-                    <SyncIcon className="h-3.5 w-3.5" />
-                    Sync now
-                  </>
-                )}
-              </button>
-            </div>
+            ))}
+          </dl>
+        </section>
 
-            {syncResult && (
-              <div
-                aria-live="polite"
-                className="mt-4 border-t border-white/10 pt-4"
-              >
-                {lastSummary && (
-                  <div className="mb-3 flex flex-wrap gap-2">
-                    {lastSummary.providers.map((provider) => (
-                      <span
-                        key={provider.provider}
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${
-                          provider.error
-                            ? "border-red-500/30 bg-red-500/10 text-red-300"
-                            : "border-white/15 bg-zinc-900/60 text-zinc-200"
-                        }`}
-                      >
-                          {provider.error ? (
-                            <CheckIcon className="h-3 w-3 rotate-45 text-red-400" />
-                          ) : (
-                            <CheckIcon className="h-3 w-3 text-emerald-400" />
-                        )}
-                        {provider.provider === "anilist"
-                          ? "AniList"
-                          : "MyAnimeList"}{" "}
-                        {provider.error ? "failed" : "synced"}
-                      </span>
-                    ))}
-                  </div>
-                )}
-                <p
-                  className={`text-sm ${
-                    syncResult.startsWith("Synced,")
-                      ? "text-red-300"
-                      : "text-zinc-300"
-                  }`}
-                >
-                  {syncResult}
-                </p>
-              </div>
-            )}
-          </section>
-
-          <section className="rounded-2xl border border-white/10 bg-zinc-950/55 p-5 sm:p-6" aria-labelledby="account-details-heading">
-            <h2 id="account-details-heading" className="text-lg font-bold text-white">Account details</h2>
+        <div className="mt-10 grid gap-4 lg:grid-cols-2 lg:gap-5">
+          <section className={`${card} min-w-0 p-5 sm:p-6`} aria-labelledby="account-details-heading">
+            <h2 id="account-details-heading" className="text-base font-semibold text-white">Account details</h2>
             <p className="mt-1 text-sm text-zinc-400">Your profile and sign-in information.</p>
-            <dl className="mt-5 divide-y divide-white/10">
+            <dl className="mt-5 divide-y divide-white/[0.06]">
               {[
                 ["Email", user.email ?? "Not available"],
                 ["Email status", user.email_confirmed_at ? "Verified" : "Not verified"],
@@ -585,15 +570,26 @@ export default function AccountContent() {
                 ["Sign-in method", signInMethods.join(", ") || "Not available"],
                 ["Profile picture", avatar?.provider === "anilist" ? "From AniList" : avatar?.provider === "mal" ? "From MyAnimeList" : "Hana initial"],
               ].map(([label, value]) => (
-                <div key={label} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-3 text-sm">
+                <div key={label} className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5 text-sm">
                   <dt className="text-zinc-500">{label}</dt>
                   <dd className="min-w-0 break-all text-zinc-200">
-                    {label === "Sign-in method" && signInMethods.length ? (
+                    {label === "Email status" ? (
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${
+                          user.email_confirmed_at
+                            ? "bg-emerald-500/10 text-emerald-300 ring-emerald-500/20"
+                            : "bg-amber-500/10 text-amber-300 ring-amber-500/20"
+                        }`}
+                      >
+                        {user.email_confirmed_at && <CheckIcon className="h-3 w-3" />}
+                        {value}
+                      </span>
+                    ) : label === "Sign-in method" && signInMethods.length ? (
                       <span className="flex flex-wrap items-center gap-2">
                         {signInMethods.map((provider) => {
                           const name = provider === "email" ? "Email" : provider === "google" ? "Google" : provider;
                           return provider === "email" || provider === "google" ? (
-                            <span key={provider} role="img" aria-label={name} title={name} className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-zinc-900 text-zinc-300">
+                            <span key={provider} role="img" aria-label={name} title={name} className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/[0.05] text-zinc-300 ring-1 ring-inset ring-white/[0.08]">
                               {provider === "google" ? <GoogleIcon className="h-4 w-4" /> : <EmailIcon className="h-4 w-4" />}
                             </span>
                           ) : <span key={provider}>{name}</span>;
@@ -604,39 +600,12 @@ export default function AccountContent() {
                 </div>
               ))}
             </dl>
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
-              <p className="max-w-60 text-xs leading-relaxed text-zinc-500">Signing out keeps data already synced to your Hana account.</p>
-              <button
-                type="button"
-                onClick={() => {
-                  void signOut().then(() => {
-                    router.push("/");
-                    router.refresh();
-                  });
-                }}
-                className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm text-zinc-300 transition-colors hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
-              >
-                <SignOutIcon className="h-4 w-4" />
-                Sign out
-              </button>
-            </div>
           </section>
-          <section className="rounded-2xl border border-white/10 bg-zinc-950/55 p-5 sm:p-6">
-            <div className="flex items-center gap-3">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center text-zinc-400">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden>
-                  <path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" />
-                  <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" />
-                  <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
-                </svg>
-              </span>
-              <div>
-                <h2 className="text-lg font-bold text-white">Connected lists</h2>
-                <p className="mt-0.5 text-sm text-zinc-400">Two-way sync with AniList and MyAnimeList.</p>
-              </div>
-            </div>
 
-            <div className="mt-4 divide-y divide-white/10 border-y border-white/10">
+          <section className={`${card} flex min-w-0 flex-col p-5 sm:p-6`} aria-labelledby="connected-lists-heading">
+            <h2 id="connected-lists-heading" className="text-base font-semibold text-white">Connected lists</h2>
+            <p className="mt-1 text-sm text-zinc-400">Two-way sync with AniList and MyAnimeList.</p>
+            <div className="mt-5 space-y-3">
               {PROVIDERS.map((config) => (
                 <IntegrationRow
                   key={config.provider}
@@ -646,55 +615,229 @@ export default function AccountContent() {
                 />
               ))}
             </div>
-          </section>
-
-          <section className="rounded-2xl border border-white/10 bg-zinc-950/55 p-5 sm:p-6 lg:col-span-2" aria-labelledby="reader-preferences-heading">
-            <h2 id="reader-preferences-heading" className="text-lg font-bold text-white">Reader preferences</h2>
-            <p className="mt-1 text-sm text-zinc-400">Choose how you like to read. Changes save automatically.</p>
-            <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              <div className="space-y-2 text-sm text-zinc-300">
-                <p>Reading mode</p>
-                <CustomSelect
-                  label="Reading mode"
-                  value={readerSettings.mode}
-                  onChange={(value) => setReaderSettings({ mode: value as ReaderMode })}
-                  options={[
-                    { key: "webtoon", label: "Webtoon (scroll)" },
-                    { key: "paged", label: "Single page" },
-                    { key: "twopage", label: "Two-page spread" },
-                  ]}
-                  fullWidth
-                />
-              </div>
-              <div className="space-y-2 text-sm text-zinc-300">
-                <p>Reading direction</p>
-                <CustomSelect
-                  label="Reading direction"
-                  value={readerSettings.direction}
-                  onChange={(value) => setReaderSettings({ direction: value as ReaderDirection })}
-                  options={[
-                    { key: "ltr", label: "Left to right" },
-                    { key: "rtl", label: "Right to left" },
-                  ]}
-                  fullWidth
-                />
-              </div>
-              <label className="flex min-h-10 items-center justify-between gap-3 self-end text-sm text-zinc-300">
-                Automatically open the next chapter
-                <input
-                  type="checkbox"
-                  checked={readerSettings.autoAdvance}
-                  onChange={(event) => setReaderSettings({ autoAdvance: event.target.checked })}
-                  className="h-4 w-4 shrink-0 accent-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
-                />
-              </label>
-            </div>
-            <p className="mt-5 text-xs leading-relaxed text-zinc-500">Two-page spreads use single pages on phones. Zoom, brightness, page fit, and more are available in the reader settings.</p>
+            <p className="mt-auto flex items-start gap-2 pt-5 text-xs leading-relaxed text-zinc-500">
+              <SyncIcon className="mt-0.5 h-3 w-3 shrink-0" />
+              Lists sync whenever you sync Hana, so progress stays the same everywhere.
+            </p>
           </section>
         </div>
 
+        <section className={`${card} mt-5 p-5 sm:p-6`} aria-labelledby="reader-preferences-heading">
+          <h2 id="reader-preferences-heading" className="text-base font-semibold text-white">Reader preferences</h2>
+          <p className="mt-1 text-sm text-zinc-400">Choose how you like to read. Changes save automatically.</p>
+          <div className="mt-6 grid gap-6 lg:grid-cols-[3fr_2fr]">
+            <SegmentedControl
+              label="Reading mode"
+              name="reader-mode"
+              value={readerSettings.mode}
+              onChange={(value) => setReaderSettings({ mode: value as ReaderMode })}
+              options={[
+                { key: "webtoon", label: "Webtoon", icon: <ModeIcon mode="webtoon" /> },
+                { key: "paged", label: "Single page", icon: <ModeIcon mode="paged" /> },
+                { key: "twopage", label: "Two-page", icon: <ModeIcon mode="twopage" /> },
+              ]}
+            />
+            <SegmentedControl
+              label="Reading direction"
+              name="reader-direction"
+              value={readerSettings.direction}
+              onChange={(value) => setReaderSettings({ direction: value as ReaderDirection })}
+              options={[
+                { key: "ltr", label: "Left to right", icon: <DirectionIcon direction="ltr" /> },
+                { key: "rtl", label: "Right to left", icon: <DirectionIcon direction="rtl" /> },
+              ]}
+            />
+          </div>
+          <div className="mt-6 flex items-center justify-between gap-4 border-t border-white/[0.06] pt-5">
+            <div>
+              <p id="auto-advance-label" className="text-sm font-medium text-zinc-200">Open the next chapter automatically</p>
+              <p className="mt-0.5 text-xs text-zinc-500">Continue reading when you reach the last page.</p>
+            </div>
+            <Toggle
+              labelledBy="auto-advance-label"
+              checked={readerSettings.autoAdvance}
+              onChange={(checked) => setReaderSettings({ autoAdvance: checked })}
+            />
+          </div>
+          <p className="mt-5 text-xs leading-relaxed text-zinc-500">
+            Two-page spreads use single pages on phones. Zoom, brightness, page fit, and more are available in the reader settings.
+          </p>
+        </section>
+
+        <div className="mt-12 flex flex-col items-center gap-2 text-center">
+          <button
+            type="button"
+            onClick={() => {
+              void signOut().then(() => {
+                router.push("/");
+                router.refresh();
+              });
+            }}
+            className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium text-zinc-400 transition-colors hover:bg-red-500/10 hover:text-red-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+          >
+            <SignOutIcon className="h-4 w-4" />
+            Sign out
+          </button>
+          <p className="text-xs text-zinc-600">Signing out keeps data already synced to your Hana account.</p>
+        </div>
       </div>
     </main>
+  );
+}
+
+const card = "rounded-2xl bg-white/[0.025] ring-1 ring-inset ring-white/[0.06]";
+const badge =
+  "inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] px-2.5 py-1 text-xs text-zinc-300 ring-1 ring-inset ring-white/[0.08] backdrop-blur";
+
+function InfoTip({ text }: { text: string }) {
+  return (
+    <span className="group relative inline-flex">
+      <button
+        type="button"
+        aria-label={text}
+        className="rounded-full text-zinc-500 transition-colors hover:text-zinc-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden>
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 16v-4M12 8h.01" />
+        </svg>
+      </button>
+      <span
+        aria-hidden
+        className="pointer-events-none absolute left-1/2 top-full z-20 mt-2 w-60 -translate-x-1/2 rounded-lg bg-zinc-800 px-3 py-2 text-[11px] font-normal leading-relaxed text-zinc-300 opacity-0 shadow-xl ring-1 ring-white/10 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
+      >
+        {text}
+      </span>
+    </span>
+  );
+}
+
+function StatIcon({ name }: { name: string }) {
+  const paths: Record<string, React.ReactNode> = {
+    bookmark: <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />,
+    book: (
+      <>
+        <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+        <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+      </>
+    ),
+    check: (
+      <>
+        <circle cx="12" cy="12" r="10" />
+        <path d="m9 12 2 2 4-4" />
+      </>
+    ),
+    pages: (
+      <>
+        <rect x="8" y="2" width="13" height="16" rx="2" />
+        <path d="M16 22H5a2 2 0 0 1-2-2V7" />
+      </>
+    ),
+  };
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden>
+      {paths[name]}
+    </svg>
+  );
+}
+
+function ModeIcon({ mode }: { mode: "webtoon" | "paged" | "twopage" }) {
+  return (
+    <svg viewBox="0 0 32 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-8" aria-hidden>
+      {mode === "webtoon" ? (
+        <>
+          <rect x="11" y="1.5" width="10" height="21" rx="1.5" />
+          <path d="M11 9h10M11 16h10" />
+          <path d="m26 10 2 2 2-2M28 6v6" />
+        </>
+      ) : mode === "paged" ? (
+        <rect x="10" y="2" width="12" height="20" rx="1.5" />
+      ) : (
+        <>
+          <rect x="4" y="2" width="12" height="20" rx="1.5" />
+          <rect x="16" y="2" width="12" height="20" rx="1.5" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function DirectionIcon({ direction }: { direction: "ltr" | "rtl" }) {
+  return (
+    <svg viewBox="0 0 32 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-8" aria-hidden>
+      <rect x="4" y="3" width="24" height="18" rx="1.5" opacity="0.45" />
+      {direction === "ltr" ? <path d="M9 12h14m-4-4 4 4-4 4" /> : <path d="M23 12H9m4-4-4 4 4 4" />}
+    </svg>
+  );
+}
+
+function SegmentedControl({
+  label,
+  name,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  name: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: { key: string; label: string; icon: React.ReactNode }[];
+}) {
+  return (
+    <fieldset>
+      <legend className="mb-2.5 text-sm font-medium text-zinc-200">{label}</legend>
+      <div
+        className="grid gap-1 rounded-xl bg-black/30 p-1 ring-1 ring-inset ring-white/[0.06]"
+        style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
+      >
+        {options.map((option) => (
+          <label key={option.key} className="cursor-pointer">
+            <input
+              type="radio"
+              name={name}
+              value={option.key}
+              checked={value === option.key}
+              onChange={() => onChange(option.key)}
+              className="peer sr-only"
+            />
+            <span className="flex flex-col items-center gap-1.5 rounded-lg px-2 py-3 text-center text-xs font-medium text-zinc-500 transition-colors duration-150 hover:text-zinc-200 peer-checked:bg-white/[0.08] peer-checked:text-white peer-checked:shadow-sm peer-checked:ring-1 peer-checked:ring-inset peer-checked:ring-white/10 peer-checked:[&>svg]:text-red-400 peer-focus-visible:ring-2 peer-focus-visible:ring-red-500">
+              {option.icon}
+              {option.label}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function Toggle({
+  checked,
+  onChange,
+  labelledBy,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  labelledBy: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-labelledby={labelledBy}
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[#09090b] ${
+        checked ? "bg-red-500" : "bg-zinc-700"
+      }`}
+    >
+      <span
+        className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform duration-200 ${
+          checked ? "translate-x-[22px]" : "translate-x-0.5"
+        }`}
+      />
+    </button>
   );
 }
 
@@ -716,45 +859,39 @@ function IntegrationRow({
   now: number;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+    <div className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.02] p-3.5 ring-1 ring-inset ring-white/[0.05]">
       <div className="flex min-w-0 items-center gap-3">
-        <span
-          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${tileClass} text-white`}
-        >
+        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tileClass} text-white ring-1 ring-inset ring-white/10`}>
           <ProviderLogo provider={provider} className="h-5 w-5" />
         </span>
         <div className="min-w-0">
-          <p className="font-semibold text-white">{name}</p>
-          <p className="truncate text-sm text-zinc-400">{description}</p>
+          <p className="text-sm font-semibold text-white">{name}</p>
+          <p className="truncate text-xs text-zinc-400">
+            {state.status === "connected" && state.syncedAt
+              ? `Synced ${timeAgo(state.syncedAt, now)}`
+              : description}
+          </p>
           {state.status === "not_configured" && (
-            <p className="mt-0.5 text-xs text-amber-400">
-              Currently unavailable.
-            </p>
+            <p className="mt-0.5 text-xs text-amber-400">Currently unavailable.</p>
           )}
         </div>
       </div>
 
       {state.status === "checking" ? (
-        <LoadingIcon className="h-10 w-10 shrink-0" />
+        <LoadingIcon className="h-8 w-8 shrink-0" />
       ) : state.status === "connected" ? (
-        <div className="flex shrink-0 flex-col items-end gap-1">
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-400">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-            Connected
-          </span>
-          {state.syncedAt && (
-            <span className="inline-flex items-center gap-1 text-[11px] text-zinc-500">
-              <SyncIcon className="h-3 w-3" />
-              Synced {timeAgo(state.syncedAt, now)}
-            </span>
-          )}
-        </div>
+        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300 ring-1 ring-inset ring-emerald-500/20">
+          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+          Connected
+        </span>
       ) : state.status === "not_configured" ? (
-        <span className="text-xs text-zinc-500">Unavailable</span>
+        <span className="shrink-0 rounded-full bg-white/[0.04] px-2.5 py-1 text-xs text-zinc-500 ring-1 ring-inset ring-white/[0.06]">
+          Unavailable
+        </span>
       ) : (
         <a
           href={href}
-          className="shrink-0 inline-flex items-center justify-center rounded-md px-3 py-1.5 text-sm font-medium text-zinc-400 transition-colors hover:bg-white/5 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+          className="inline-flex shrink-0 items-center justify-center rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold text-zinc-950 transition-colors hover:bg-white/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
         >
           Connect
         </a>

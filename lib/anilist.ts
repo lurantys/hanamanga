@@ -269,6 +269,31 @@ function assertNotRateLimited(): void {
   }
 }
 
+// Once a minute, log what this server asked AniList for, so bursts that use
+// up the 30/minute quota can be traced to their source.
+type UsageLine = { calls: number; limited: number; blocked: number; ids: Set<string> };
+const usage = new Map<string, UsageLine>();
+let usageTimer: ReturnType<typeof setTimeout> | undefined;
+
+function noteUsage(query: string, variables: Record<string, unknown>, kind: "calls" | "limited" | "blocked"): void {
+  const name = /query\s+(\w+)/.exec(query)?.[1] ?? "anon";
+  const line = usage.get(name) ?? { calls: 0, limited: 0, blocked: 0, ids: new Set<string>() };
+  line[kind]++;
+  const id = variables.id ?? variables.search ?? variables.staffId ?? variables.page;
+  if (id !== undefined && line.ids.size < 12) line.ids.add(String(id));
+  usage.set(name, line);
+  if (usageTimer || process.env.NODE_ENV === "test") return;
+  usageTimer = setTimeout(() => {
+    usageTimer = undefined;
+    const parts = [...usage].map(
+      ([op, l]) => `${op} ${l.calls} sent/${l.limited} 429/${l.blocked} skipped [${[...l.ids].join(",")}]`,
+    );
+    usage.clear();
+    console.log(`[anilist] ${new Date().toISOString()} ${parts.join(" | ")}`);
+  }, 60_000);
+  usageTimer.unref?.();
+}
+
 /** Test hook: forget any rate-limit window. */
 export function resetAniListRateLimit(): void {
   rateLimitedUntil = 0;
@@ -303,6 +328,7 @@ async function queryAnilistAuth<T>(
   variables: Record<string, unknown>,
   attempt = 0,
 ): Promise<T> {
+  noteUsage(`query auth_${/query\s+(\w+)/.exec(query)?.[1] ?? "anon"}`, variables, "calls");
   const res = await fetch(API, {
     method: "POST",
     headers: {
@@ -314,6 +340,7 @@ async function queryAnilistAuth<T>(
     signal: AbortSignal.timeout(15_000),
   });
   if (res.status === 429) {
+    noteUsage(`query auth_${/query\s+(\w+)/.exec(query)?.[1] ?? "anon"}`, variables, "limited");
     if (attempt >= MAX_RETRIES) {
       throw new AniListError("AniList rate limited", 429);
     }
@@ -369,7 +396,9 @@ async function queryAnilist<T>(
     return cached.promise as Promise<T>;
   }
   const promise = (async () => {
+    if (Date.now() < rateLimitedUntil) noteUsage(query, variables, "blocked");
     assertNotRateLimited();
+    noteUsage(query, variables, "calls");
     const res = await fetch(API, {
       method: "POST",
       headers: {
@@ -380,6 +409,7 @@ async function queryAnilist<T>(
       signal: AbortSignal.timeout(8_000),
     });
     if (res.status === 429) {
+      noteUsage(query, variables, "limited");
       const waitMs = noteRateLimit(res);
       if (attempt >= 1 || waitMs > MAX_INLINE_RETRY_WAIT_MS) {
         throw new AniListError("AniList rate limited", 429);

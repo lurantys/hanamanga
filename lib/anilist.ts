@@ -273,7 +273,18 @@ function assertNotRateLimited(): void {
 // up the 30/minute quota can be traced to their source.
 type UsageLine = { calls: number; limited: number; blocked: number; ids: Set<string> };
 const usage = new Map<string, UsageLine>();
+const callers = new Map<string, number>();
 let usageTimer: ReturnType<typeof setTimeout> | undefined;
+
+// The app frames that led to an AniList call, innermost first (source maps
+// are on in production, see instrumentation.ts).
+function callerOf(): string {
+  const frames = (new Error().stack ?? "").split("\n").flatMap((line) => {
+    const hit = /((?:app|lib|components)\/[^\s():]+\.tsx?):(\d+)/.exec(line);
+    return hit && !hit[1].endsWith("lib/anilist.ts") ? [`${hit[1]}:${hit[2]}`] : [];
+  });
+  return frames.slice(0, 3).join(" < ") || "unknown";
+}
 
 function noteUsage(query: string, variables: Record<string, unknown>, kind: "calls" | "limited" | "blocked"): void {
   const name = /query\s+(\w+)/.exec(query)?.[1] ?? "anon";
@@ -282,14 +293,21 @@ function noteUsage(query: string, variables: Record<string, unknown>, kind: "cal
   const id = variables.id ?? variables.search ?? variables.staffId ?? variables.page;
   if (id !== undefined && line.ids.size < 12) line.ids.add(String(id));
   usage.set(name, line);
+  if (kind === "calls" && callers.size < 200) {
+    const caller = `${name} ${callerOf()}`;
+    callers.set(caller, (callers.get(caller) ?? 0) + 1);
+  }
   if (usageTimer || process.env.NODE_ENV === "test") return;
   usageTimer = setTimeout(() => {
     usageTimer = undefined;
     const parts = [...usage].map(
       ([op, l]) => `${op} ${l.calls} sent/${l.limited} 429/${l.blocked} skipped [${[...l.ids].join(",")}]`,
     );
+    const top = [...callers].sort((a, b) => b[1] - a[1]).slice(0, 6)
+      .map(([caller, n]) => `  ${n}x ${caller}`);
     usage.clear();
-    console.log(`[anilist] ${new Date().toISOString()} ${parts.join(" | ")}`);
+    callers.clear();
+    console.log(`[anilist] ${new Date().toISOString()} ${parts.join(" | ")}\n${top.join("\n")}`);
   }, 60_000);
   usageTimer.unref?.();
 }

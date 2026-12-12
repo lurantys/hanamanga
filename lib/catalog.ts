@@ -20,13 +20,12 @@ import {
 import {
   atsuPosterUrl,
   fetchAtsuManga,
-  findAtsuCandidateByAniListId,
   findAtsuManga,
   listAtsuManga,
   searchAtsu,
   type AtsuCandidate,
 } from "./atsu";
-import { createClient } from "@/lib/supabase/server";
+import { readMangaSnapshot, saveMangaSnapshot } from "./manga-snapshot";
 import { coverDisplayUrl } from "./cover-proxy";
 import { RATING_VALUES, SORT_ORDER, tagIdFor } from "./genres";
 import { parseMangaId, toMangaId } from "./source";
@@ -524,7 +523,9 @@ async function fetchCatalogMangaUncached(id: string, withStats: boolean): Promis
 const cachedCatalogManga = unstable_cache(
   fetchCatalogMangaUncached,
   ["catalog-manga-v2"],
-  { revalidate: 1800 },
+  // AniList allows this server only 30 requests a minute; titles, covers and
+  // descriptions rarely change, so refetching every 30 minutes wasted it.
+  { revalidate: 21600 },
 );
 
 // A preview should not inherit the live catalog's 30-minute revalidation.
@@ -552,7 +553,8 @@ export const fetchCatalogMangaForPreview = unstable_cache(
 const STALE_MANGA_LIMIT = 1000;
 const staleMangaStore = new Map<string, { value: Manga; storedAt: number }>();
 
-function rememberManga(id: string, manga: Manga): void {
+function rememberManga(id: string, manga: Manga, { persist = true } = {}): void {
+  if (persist) saveMangaSnapshot(id, manga);
   if (staleMangaStore.size >= STALE_MANGA_LIMIT && !staleMangaStore.has(id)) {
     const oldest = staleMangaStore.keys().next().value;
     if (oldest !== undefined) staleMangaStore.delete(oldest);
@@ -583,10 +585,20 @@ async function catalogMangaResilient(
     return manga;
   } catch (error) {
     if (isNotFoundError(error)) throw error;
-    const stale = staleMangaStore.get(id)?.value;
-    if (stale) return withHealedCover(stale);
+    const saved = await lastKnownManga(id);
+    if (saved) return saved;
     throw error;
   }
+}
+
+async function lastKnownManga(id: string): Promise<Manga | null> {
+  const stale = staleMangaStore.get(id)?.value;
+  if (stale) return withHealedCover(stale);
+  const snapshot = await readMangaSnapshot(id);
+  if (!snapshot) return null;
+  const healed = withHealedCover(snapshot);
+  rememberManga(id, healed, { persist: false });
+  return healed;
 }
 
 /**
@@ -618,44 +630,21 @@ export function fetchCatalogManga(
   return getCatalogManga(id, options.withStats ?? false);
 }
 
-/**
- * Stored copy of a manga from the user's library. Serves as the fallback
- * metadata source when the upstream provider (e.g. AniList) is unreachable,
- * so library entries keep working without re-resolving anything.
- */
-export async function fetchStoredManga(id: string): Promise<Manga | null> {
-  try {
-    const supabase = await createClient();
-    const { data } = await supabase.auth.getUser();
-    if (!data.user) return null;
-    const { data: rows } = await supabase
-      .from("hana_library")
-      .select("manga_id, manga")
-      .eq("user_id", data.user.id)
-      .eq("manga_id", id)
-      .limit(1);
-    const row = (
-      rows as { manga_id: string; manga: Manga | null }[] | null
-    )?.[0];
-    const manga = row?.manga;
-    if (!manga || typeof manga !== "object" || !manga.title) return null;
-    const normalized =
-      manga.id === row.manga_id ? manga : { ...manga, id: row.manga_id };
-    return withHealedCover(normalized);
-  } catch {
-    return null;
-  }
-}
-
 const PRIMARY_CATALOG_DEADLINE_MS = 8_000;
 
+/**
+ * Catalog manga that never fails when an earlier fetch succeeded: a slow or
+ * rate-limited AniList falls back to the in-memory or on-disk copy. This must
+ * not read cookies (no per-user library lookup): it runs inside ISR renders
+ * and unstable_cache, where reading cookies crashes the render with a 500.
+ */
 export async function fetchCatalogMangaWithFallback(
   id: string,
   options: { withStats?: boolean } = {},
 ): Promise<Manga> {
   try {
-    // Bounded so a slow or rate-limited AniList falls through to the stored
-    // and Atsumaru copies below instead of eating the whole page deadline.
+    // Bounded so a slow AniList falls through to the saved copy instead of
+    // eating the whole page deadline.
     return await withDeadline(
       fetchCatalogManga(id, options),
       PRIMARY_CATALOG_DEADLINE_MS,
@@ -663,29 +652,8 @@ export async function fetchCatalogMangaWithFallback(
     );
   } catch (error) {
     if (isNotFoundError(error)) throw error;
-    const stored = await fetchStoredManga(id);
-    if (stored) {
-      const healed = withHealedCover(stored);
-      rememberManga(id, healed);
-      return healed;
-    }
-    // No library copy: resolve `al:<id>` via Atsumaru's link index so
-    // guests aren't stranded when AniList is down.
-    const { source, ref } = parseMangaId(id);
-    if (source === "al") {
-      try {
-        const candidate = await findAtsuCandidateByAniListId(ref);
-        if (candidate) {
-          // Keep the original `al:` id — the atsu id would break reader
-          // and library URLs.
-          const manga = { ...atsuToManga(candidate), id };
-          rememberManga(id, manga);
-          return manga;
-        }
-      } catch {
-        // Atsumaru unreachable too — rethrow the original error below.
-      }
-    }
+    const saved = await lastKnownManga(id);
+    if (saved) return saved;
     throw error;
   }
 }

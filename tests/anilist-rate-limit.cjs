@@ -48,5 +48,22 @@ const timeout = (ms, label) => Promise.race([
   anilist.resetAniListRateLimit();
   global.fetch = async () => ok();
   assert.equal((await anilist.fetchAniListById('10')).title, 'Title');
-  console.log('AniList rate-limit tests passed');
+  // Saved catalog copies survive a restart and come back under the same id.
+  const os = require('node:os');
+  process.env.HANA_SNAPSHOT_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'hana-snap-'));
+  const snapshot = load('lib/manga-snapshot.ts');
+  snapshot.saveMangaSnapshot('al:7', { id: 'al:7', title: 'Saved' });
+  for (let i = 0; i < 50 && !(await snapshot.readMangaSnapshot('al:7')); i++) await new Promise((r) => setTimeout(r, 20));
+  assert.equal((await snapshot.readMangaSnapshot('al:7')).title, 'Saved');
+  assert.equal(await snapshot.readMangaSnapshot('al:404'), null);
+  const reloaded = load('lib/manga-snapshot.ts');
+  assert.equal((await reloaded.readMangaSnapshot('al:7')).title, 'Saved');
+  fs.rmSync(process.env.HANA_SNAPSHOT_DIR, { recursive: true, force: true });
+
+  // The catalog fallback runs inside ISR renders and unstable_cache, where
+  // reading cookies crashes the page with a 500.
+  const catalogSource = fs.readFileSync(path.resolve(__dirname, '..', 'lib/catalog.ts'), 'utf8');
+  assert.doesNotMatch(catalogSource, /supabase\/server|cookies\(/);
+
+  console.log('AniList rate-limit tests passed: 429 retry, fail-fast window, saved catalog copies');
 })().catch((error) => { console.error(error); process.exit(1); });

@@ -49,3 +49,8 @@ next-env.d.ts
 
 # local ops scripts (not committed)
 /scripts/anilist_status.py
+
+.claude/settings.local.json
+
+# last-known-good catalog copies written by the server
+/.data/

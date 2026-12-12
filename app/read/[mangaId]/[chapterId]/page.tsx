@@ -4,7 +4,6 @@ import { Reader } from "@/components/Reader";
 import { buildReaderProps } from "@/lib/reader-data";
 import { fetchCatalogManga } from "@/lib/catalog";
 import { truncate } from "@/lib/mangadex";
-import { withLowAniListPriority } from "@/lib/anilist";
 
 type ReadPageProps = {
   params: Promise<{ mangaId: string; chapterId: string }>;
@@ -19,7 +18,7 @@ export async function generateMetadata({
 }: ReadPageProps): Promise<Metadata> {
   const { mangaId } = await params;
   try {
-    const manga = await withLowAniListPriority(() => fetchCatalogManga(mangaId, { withStats: false }));
+    const manga = await fetchCatalogManga(mangaId, { withStats: false });
     return {
       title: `${manga.title} | Hana`,
       description: manga.description ? truncate(manga.description, 160) : undefined,
@@ -43,9 +42,7 @@ export default async function ReadPage({ params, searchParams }: ReadPageProps) 
     ? parsedChapter : undefined;
   // `alt=1` is set by the reader when Atsu images fail in the browser.
   const skipAtsu = alt === "1";
-  const props = await withLowAniListPriority(() =>
-    buildReaderProps(mangaId, chapterId, chapterNumber, { skipAtsu }),
-  );
+  const props = await buildReaderProps(mangaId, chapterId, chapterNumber, { skipAtsu });
   return (
     <Reader
       key={`${props.mangaId}/${props.currentChapterId}/${props.source}`}

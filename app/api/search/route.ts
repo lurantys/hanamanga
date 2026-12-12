@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { unstable_cache } from "next/cache";
+import { stableCache } from "@/lib/stable-cache";
 import { toCardManga } from "@/lib/mangadex";
 import {
   fetchCachedAuthorCatalog,
@@ -13,7 +13,7 @@ const PAGE_LIMIT = 24;
 
 // Author matching relies on AniList staff search; when AniList is down this
 // rejects and the author section is simply omitted from the response.
-const cachedStaffSearch = unstable_cache(
+const cachedStaffSearch = stableCache(
   async (query: string) => searchAniListStaff(query, 2),
   ["api-search-staff"],
   { revalidate: 300 },

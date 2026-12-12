@@ -1,5 +1,5 @@
 import { notFound, redirect, unstable_rethrow } from "next/navigation";
-import { unstable_cache } from "next/cache";
+import { stableCache } from "@/lib/stable-cache";
 import {
   fetchChapterById,
   fetchChapterReader,
@@ -142,7 +142,7 @@ export async function buildReaderProps(
   return cachedReaderProps(mangaId, chapterId, chapterNumber, false);
 }
 
-const cachedReaderProps = unstable_cache(
+const cachedReaderProps = stableCache(
   async (
     mangaId: string,
     chapterId: string,

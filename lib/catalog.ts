@@ -1,5 +1,5 @@
 import { withDeadline } from "./deadline";
-import { unstable_cache } from "next/cache";
+import { stableCache } from "@/lib/stable-cache";
 import { cache } from "react";
 import {
   fetchMangaById,
@@ -163,7 +163,7 @@ async function fetchIsekaiBrowse(options: BrowseOptions): Promise<MangaListResul
   });
 }
 
-const cachedBrowseCatalog = unstable_cache(
+const cachedBrowseCatalog = stableCache(
   async (options: BrowseOptions): Promise<MangaListResult> => {
     // AniList's Isekai tags include clear false positives (for example,
     // The Promised Neverland). MangaDex's dedicated Isekai tag is more
@@ -285,13 +285,13 @@ export async function fetchBrowseCatalog(options: BrowseOptions): Promise<MangaL
   }
 }
 
-const cachedSearchCatalog = unstable_cache(
+const cachedSearchCatalog = stableCache(
   (query: string) => searchCatalog(query, SEARCH_POOL_SIZE),
   ["catalog-search-v3"],
   { revalidate: 300 },
 );
 
-const cachedAuthorCatalog = unstable_cache(
+const cachedAuthorCatalog = stableCache(
   (author: string) => searchCatalogByAuthor(author, SEARCH_POOL_SIZE),
   ["catalog-author-search-v3"],
   { revalidate: 300 },
@@ -520,7 +520,7 @@ async function fetchCatalogMangaUncached(id: string, withStats: boolean): Promis
   return enhanceWithAniList(manga);
 }
 
-const cachedCatalogManga = unstable_cache(
+const cachedCatalogManga = stableCache(
   fetchCatalogMangaUncached,
   ["catalog-manga-v2"],
   // AniList allows this server only 30 requests a minute; titles, covers and
@@ -530,7 +530,7 @@ const cachedCatalogManga = unstable_cache(
 
 // A preview should not inherit the live catalog's 30-minute revalidation.
 // Cache only its small public metadata; reading-list cookies never enter it.
-export const fetchCatalogMangaForPreview = unstable_cache(
+export const fetchCatalogMangaForPreview = stableCache(
   async (id: string) => {
     const manga = await fetchCatalogMangaUncached(id, false);
     return {
@@ -658,7 +658,7 @@ export async function fetchCatalogMangaWithFallback(
   }
 }
 
-const cachedAtsuRow = unstable_cache(
+const cachedAtsuRow = stableCache(
   async (type: string, limit: number): Promise<Manga[]> => {
     const candidates = await listAtsuManga({ type, limit });
     return candidates.map(atsuToManga);

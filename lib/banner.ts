@@ -1,4 +1,4 @@
-import { unstable_cache } from "next/cache";
+import { stableCache } from "@/lib/stable-cache";
 
 const API = "https://graphql.anilist.co";
 const ID_QUERY = `query ($id: Int) { Media(id: $id, type: MANGA, isAdult: false) { bannerImage } }`;
@@ -42,6 +42,6 @@ async function resolveBanner({ title, anilistId }: BannerSource): Promise<string
   return queryAnilist(TITLE_QUERY, { title: title.trim() });
 }
 
-export const bannerForManga = unstable_cache(resolveBanner, ["anilist-banner"], {
+export const bannerForManga = stableCache(resolveBanner, ["anilist-banner"], {
   revalidate: 24 * 60 * 60,
 });

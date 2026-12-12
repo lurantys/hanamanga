@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { unstable_cache } from "next/cache";
+import { stableCache } from "@/lib/stable-cache";
 import {
   fetchAggregate,
   fetchFeed,
@@ -38,28 +38,28 @@ import {
 const HOME_ROWS_REVALIDATE = 300;
 const SOURCE_REVALIDATE = 3600;
 
-const cachedTrending = unstable_cache(
+const cachedTrending = stableCache(
   async (limit = 18): Promise<MangaListResult> =>
     fetchAniListList({ limit, sort: "trending" }),
   ["home-trending-v2"],
   { revalidate: HOME_ROWS_REVALIDATE, tags: ["home-trending"] },
 );
 
-const cachedPopular = unstable_cache(
+const cachedPopular = stableCache(
   async (limit = 18): Promise<MangaListResult> =>
     fetchAniListList({ limit, sort: "popular" }),
   ["home-popular-v2"],
   { revalidate: HOME_ROWS_REVALIDATE, tags: ["home-popular"] },
 );
 
-const cachedTopRated = unstable_cache(
+const cachedTopRated = stableCache(
   async (limit = 18): Promise<MangaListResult> =>
     fetchAniListList({ limit, sort: "top" }),
   ["home-top-rated-v2"],
   { revalidate: HOME_ROWS_REVALIDATE, tags: ["home-top-rated"] },
 );
 
-const cachedByGenre = unstable_cache(
+const cachedByGenre = stableCache(
   async (genre: string, limit = 18): Promise<MangaListResult> =>
     fetchAniListList({ limit, genre, sort: "popular" }),
   ["home-by-genre-v2"],
@@ -119,21 +119,21 @@ export const getByGenre = cache(async (genre: string, limit = 18) => {
     });
   }
 });
-const cachedWebtoonsAl = unstable_cache(
+const cachedWebtoonsAl = stableCache(
   async (limit = 18): Promise<MangaListResult> =>
     fetchAniListList({ limit, sort: "popular", origin: "KR" }),
   ["home-webtoons-al"],
   { revalidate: HOME_ROWS_REVALIDATE, tags: ["home-webtoons"] },
 );
 
-const cachedManhuaAl = unstable_cache(
+const cachedManhuaAl = stableCache(
   async (limit = 18): Promise<MangaListResult> =>
     fetchAniListList({ limit, sort: "popular", origin: "CN" }),
   ["home-manhua-al"],
   { revalidate: HOME_ROWS_REVALIDATE, tags: ["home-manhua"] },
 );
 
-const cachedMangaAl = unstable_cache(
+const cachedMangaAl = stableCache(
   async (limit = 18): Promise<MangaListResult> =>
     fetchAniListList({ limit, sort: "popular", origin: "JP" }),
   ["home-manga-al"],
@@ -184,7 +184,7 @@ export type AtsuMatchData = {
   chapters: AtsuChapter[];
 };
 
-const cachedAtsuMatch = unstable_cache(
+const cachedAtsuMatch = stableCache(
   async (mangaId: string): Promise<AtsuMatchData | null> => {
     const { source, ref } = parseMangaId(mangaId);
     if (source === "atsu") {
@@ -213,7 +213,7 @@ export type KatanaLookup = {
   chapters: KatanaChapter[];
 };
 
-const cachedKatanaLookup = unstable_cache(
+const cachedKatanaLookup = stableCache(
   async (title: string, altTitles: string[]): Promise<KatanaLookup> => {
     const manga = await findKatanaManga(title, altTitles);
     if (!manga) return { manga: null, chapters: [] };
@@ -232,7 +232,7 @@ export type WeebLookup = {
   chapters: WeebChapter[];
 };
 
-const cachedWeebLookup = unstable_cache(
+const cachedWeebLookup = stableCache(
   async (title: string, altTitles: string[]): Promise<WeebLookup> => {
     const lookup = await getWeebLookupData([title, ...altTitles]);
     return { manga: lookup.manga, chapters: lookup.chapters };
@@ -246,7 +246,7 @@ export const getWeebLookup = cache(
     cachedWeebLookup(manga.title, manga.altTitles ?? []),
 );
 
-const cachedMdFeed = unstable_cache(
+const cachedMdFeed = stableCache(
   async (ref: string): Promise<{ data: Chapter[]; total: number }> =>
     fetchFeed(ref),
   ["resolve-md-feed"],
@@ -255,7 +255,7 @@ const cachedMdFeed = unstable_cache(
 
 export const getMdFeed = cache((ref: string) => cachedMdFeed(ref));
 
-const cachedMdAggregate = unstable_cache(
+const cachedMdAggregate = stableCache(
   async (ref: string): Promise<Awaited<ReturnType<typeof fetchAggregate>>> =>
     fetchAggregate(ref),
   ["resolve-md-aggregate"],
@@ -271,7 +271,7 @@ export const mdRefForManga = cache(async (manga: {
   altTitles?: string[];
 }): Promise<string | null> => cachedMdRefForManga(manga));
 
-const cachedMdRefForManga = unstable_cache(
+const cachedMdRefForManga = stableCache(
   async (manga: {
     title: string;
     altTitles?: string[];
@@ -334,7 +334,7 @@ async function resolveFirstChapterUncached(
   }
 }
 
-const cachedFirstChapter = unstable_cache(
+const cachedFirstChapter = stableCache(
   (mangaId: string) => resolveFirstChapterUncached(mangaId),
   ["resolve-first-chapter-v3"],
   { revalidate: SOURCE_REVALIDATE },

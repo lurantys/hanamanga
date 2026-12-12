@@ -1,6 +1,5 @@
 import { workAsyncStorage } from "next/dist/server/app-render/work-async-storage.external";
 import { workUnitAsyncStorage } from "next/dist/server/app-render/work-unit-async-storage.external";
-import { AsyncLocalStorage } from "node:async_hooks";
 import { toMangaId } from "./source";
 import { GENRES } from "./genres";
 import { TtlCache } from "./ttl-cache";
@@ -272,41 +271,9 @@ function assertNotRateLimited(): void {
   }
 }
 
-// Reader pages are mostly requested by scrapers rotating through residential
-// IPs, one never-seen manga each, and each one costs AniList quota. Readers
-// run as low priority: they may not spend the last QUOTA_RESERVE requests of
-// a window, which stay for manga pages (where real visitors start, and which
-// save the copy the reader then uses).
-const QUOTA_RESERVE = 12;
-const QUOTA_WINDOW_MS = 60_000;
-let quotaRemaining: number | null = null;
-let quotaSeenAt = 0;
-const lowPriority = new AsyncLocalStorage<boolean>();
-
-/** Run `fn` with AniList calls it makes treated as low priority. */
-export function withLowAniListPriority<T>(fn: () => Promise<T>): Promise<T> {
-  return lowPriority.run(true, fn);
-}
-
-function noteQuota(res: Response): void {
-  const remaining = Number(res.headers.get("x-ratelimit-remaining"));
-  if (res.headers.has("x-ratelimit-remaining") && Number.isFinite(remaining)) {
-    quotaRemaining = remaining;
-    quotaSeenAt = Date.now();
-  }
-}
-
-function assertQuotaForPriority(): void {
-  if (!lowPriority.getStore()) return;
-  if (quotaRemaining === null || Date.now() - quotaSeenAt > QUOTA_WINDOW_MS) return;
-  if (quotaRemaining <= QUOTA_RESERVE) {
-    throw new AniListError("AniList quota reserved for manga pages", 429);
-  }
-}
-
 // Once a minute, log what this server asked AniList for, so bursts that use
 // up the 30/minute quota can be traced to their source.
-type UsageLine = { calls: number; limited: number; blocked: number; reserved: number; ids: Set<string> };
+type UsageLine = { calls: number; limited: number; blocked: number; ids: Set<string> };
 const usage = new Map<string, UsageLine>();
 const callers = new Map<string, number>();
 let usageTimer: ReturnType<typeof setTimeout> | undefined;
@@ -324,9 +291,9 @@ function callerOf(): string {
   }
 }
 
-function noteUsage(query: string, variables: Record<string, unknown>, kind: "calls" | "limited" | "blocked" | "reserved"): void {
+function noteUsage(query: string, variables: Record<string, unknown>, kind: "calls" | "limited" | "blocked"): void {
   const name = /query\s+(\w+)/.exec(query)?.[1] ?? "anon";
-  const line = usage.get(name) ?? { calls: 0, limited: 0, blocked: 0, reserved: 0, ids: new Set<string>() };
+  const line = usage.get(name) ?? { calls: 0, limited: 0, blocked: 0, ids: new Set<string>() };
   line[kind]++;
   const id = variables.id ?? variables.search ?? variables.staffId ?? variables.page;
   if (id !== undefined && line.ids.size < 12) line.ids.add(String(id));
@@ -339,7 +306,7 @@ function noteUsage(query: string, variables: Record<string, unknown>, kind: "cal
   usageTimer = setTimeout(() => {
     usageTimer = undefined;
     const parts = [...usage].map(
-      ([op, l]) => `${op} ${l.calls} sent/${l.limited} 429/${l.blocked} skipped/${l.reserved} reserved [${[...l.ids].join(",")}]`,
+      ([op, l]) => `${op} ${l.calls} sent/${l.limited} 429/${l.blocked} skipped [${[...l.ids].join(",")}]`,
     );
     const top = [...callers].sort((a, b) => b[1] - a[1]).slice(0, 6)
       .map(([caller, n]) => `  ${n}x ${caller}`);
@@ -353,7 +320,6 @@ function noteUsage(query: string, variables: Record<string, unknown>, kind: "cal
 /** Test hook: forget any rate-limit window. */
 export function resetAniListRateLimit(): void {
   rateLimitedUntil = 0;
-  quotaRemaining = null;
 }
 
 const anilistCache = new TtlCache<{ expires: number; promise: Promise<unknown> }>(500);
@@ -455,16 +421,7 @@ async function queryAnilist<T>(
   const promise = (async () => {
     if (Date.now() < rateLimitedUntil) noteUsage(query, variables, "blocked");
     assertNotRateLimited();
-    try {
-      assertQuotaForPriority();
-    } catch (error) {
-      noteUsage(query, variables, "reserved");
-      throw error;
-    }
     noteUsage(query, variables, "calls");
-    // Count the request before AniList's header confirms it, so parallel
-    // low-priority calls cannot all slip under the reserve.
-    if (quotaRemaining !== null) quotaRemaining--;
     const res = await fetch(API, {
       method: "POST",
       headers: {
@@ -485,7 +442,6 @@ async function queryAnilist<T>(
       anilistCache.delete(key);
       return queryAnilist<T>(query, variables, attempt + 1);
     }
-    noteQuota(res);
     const json = (await res.json().catch(() => null)) as {
       data?: T;
       errors?: { status?: number; message?: string }[];

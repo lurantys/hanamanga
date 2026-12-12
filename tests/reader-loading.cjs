@@ -17,12 +17,14 @@ function load(file, mocks) {
   return mod.exports;
 }
 const cache = { unstable_cache: (fn) => fn };
+const stableCacheMock = { stableCache: (fn) => fn };
 const chapter = { id: 'native-1', label: 'Chapter 1', number: 1, url: 'https://provider/chapter-1' };
 const deadline = load('lib/deadline.ts', {});
 function scenario({ weeb = true, legacy = false, atsu = false, atsuDown = false, atsuWorks = false, chapterId, hint, weebDown = false, katanaDown = false } = {}) {
   let matches = 0, legacyRef, atsuRead;
   const mocks = {
     'next/cache': cache,
+    '@/lib/stable-cache': stableCacheMock,
     'next/navigation': { notFound: () => { throw new Error('not found'); }, redirect: () => { throw new Error('redirect'); } },
     '@/lib/source': { parseMangaId: () => ({ source: 'al', ref: '1' }) },
     '@/lib/catalog': { fetchCatalogMangaWithFallback: async () => ({ id: 'al:1', title: 'Title' }), isNotFoundError: () => false },

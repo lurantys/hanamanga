@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { unstable_cache } from "next/cache";
+import { stableCache } from "@/lib/stable-cache";
 import { fetchAniListList } from "@/lib/anilist";
 import { fetchMangaList } from "@/lib/mangadex";
 import { SITE_URL } from "@/lib/site";
@@ -27,7 +27,7 @@ const STATIC_ROUTES: MetadataRoute.Sitemap = [
 const TOP_MANGA_PAGES = 5;
 const PER_PAGE = 100;
 
-const cachedMangaRoutes = unstable_cache(
+const cachedMangaRoutes = stableCache(
   async (): Promise<MetadataRoute.Sitemap> => {
     const mangaRoutes: MetadataRoute.Sitemap = [];
     for (let page = 0; page < TOP_MANGA_PAGES; page++) {

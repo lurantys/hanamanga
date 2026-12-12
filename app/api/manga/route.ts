@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { unstable_cache } from "next/cache";
+import { stableCache } from "@/lib/stable-cache";
 import { fetchMangaList, type Manga } from "@/lib/mangadex";
 import { atsuToManga, enhanceWithAniList } from "@/lib/catalog";
 import { fetchAtsuManga } from "@/lib/atsu";
@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 // query) are fetched uncached per request; only the per-ref Atsu lookups,
 // which fan out 1:1 and are shared across users, keep a bounded per-manga
 // cache entry.
-const cachedAtsuOne = unstable_cache(
+const cachedAtsuOne = stableCache(
   async (ref: string) => {
     try {
       return atsuToManga(await fetchAtsuManga(ref));

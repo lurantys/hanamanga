@@ -1,17 +1,17 @@
 import { NextResponse } from "next/server";
-import { unstable_cache } from "next/cache";
+import { stableCache } from "@/lib/stable-cache";
 import { fetchFeed } from "@/lib/mangadex";
 import { mdRefForCatalogId } from "@/lib/read";
 
 export const dynamic = "force-dynamic";
 
-const cachedRefForCatalogId = unstable_cache(
+const cachedRefForCatalogId = stableCache(
   async (mangaId: string) => mdRefForCatalogId(mangaId),
   ["api-feed-ref"],
   { revalidate: 3600 },
 );
 
-const cachedFeedFor = unstable_cache(
+const cachedFeedFor = stableCache(
   async (ref: string, limit: number) => {
     const { data } = await fetchFeed(ref, limit, { publishAt: "desc" });
     return data;

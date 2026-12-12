@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { unstable_cache } from "next/cache";
+import { stableCache } from "@/lib/stable-cache";
 import { fetchAniListList } from "@/lib/anilist";
 import { fetchMangaList, getTagId, toCardManga, type Manga } from "@/lib/mangadex";
 
@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 const POOL_FETCH_LIMIT = 24;
 
-const cachedPools = unstable_cache(
+const cachedPools = stableCache(
   async (tags: string[], offsetBase: number): Promise<Manga[][]> => {
     const pools: Manga[][] = [];
     for (const tag of tags.slice(0, 4)) {

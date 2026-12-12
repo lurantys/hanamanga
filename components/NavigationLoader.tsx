@@ -87,8 +87,11 @@ function NavigationLoaderInner() {
   }, []);
 
   if (!destination) return null;
+  // Held back briefly (see .animate-nav-overlay): a prefetched route commits
+  // within a frame or two, and covering the page for that long only flashed
+  // the skeleton between the old page and the new one.
   return (
-    <div className="pointer-events-none fixed inset-0 z-[100] overflow-y-auto bg-zinc-950">
+    <div className="animate-nav-overlay pointer-events-none fixed inset-0 z-[100] overflow-y-auto bg-zinc-950">
       <RouteSkeleton kind={skeletonForPath(destination)} />
     </div>
   );

@@ -169,5 +169,23 @@ function scenario({ weeb = true, legacy = false, atsu = false, atsuDown = false,
   const result = await preload.GET(new Request('http://localhost/api/preload-chapter?mangaId=mangadex:123&chapterId=atsu-chapter'));
   assert.deepEqual(resolved, ['mangadex:123', 'atsu-chapter']);
   assert.deepEqual(result.pages, ['/api/atsu-image?path=actual-provider']);
-  console.log('Reader loading checks passed: native lookup latency, legacy IDs, cross-provider preloading');
+  {
+    // Atsu page URLs end in the file's extension so Cloudflare caches them;
+    // the `?u=` form is never cached at the edge.
+    const atsu = load('lib/atsu.ts', { './title': titleMatching, './ttl-cache': ttlCache });
+    const url = atsu.atsuPageUrl({ image: '/static/pages/kKMfx/q2tjHu2U/0.webp' });
+    assert.equal(url, '/api/atsu-image/static/pages/kKMfx/q2tjHu2U/0.webp');
+    const cover = load('lib/cover-proxy.ts', { './atsu': atsu });
+    assert.equal(cover.upstreamCoverUrl(url), 'https://cdn.atsu.moe/static/pages/kKMfx/q2tjHu2U/0.webp');
+    assert.equal(cover.upstreamCoverUrl(`${url}?retry=1`), 'https://cdn.atsu.moe/static/pages/kKMfx/q2tjHu2U/0.webp');
+    assert.equal(cover.coverDisplayUrl(url), url, 'path-form Atsu URLs stay proxied');
+    const route = load('lib/atsu-image-route.ts', {
+      'next/server': { NextResponse: { json: (body, init) => ({ body, status: init?.status ?? 200 }) } },
+      '@/lib/atsu': { ATSU_ENABLED: true, ATSU_CDN: 'https://cdn', atsuUpstreamFetch: async () => { throw new Error('must not fetch'); } },
+    });
+    for (const bad of ['/static/pages/../../secret', '/etc/passwd', '']) {
+      assert.equal((await route.serveAtsuImage(new Request('http://localhost/'), bad)).status, 400, `reject ${bad}`);
+    }
+  }
+  console.log('Reader loading checks passed: native lookup latency, legacy IDs, cross-provider preloading, cacheable Atsu image URLs');
 })().catch((error) => { console.error(error); process.exitCode = 1; });

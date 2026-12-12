@@ -42,6 +42,7 @@ import {
 } from "@/lib/eta";
 import type { ReaderProps } from "@/lib/reader-data";
 import { useDialogFocus } from "@/lib/use-dialog-focus";
+import { isPageImageReady, warmPageImage } from "@/lib/page-image-cache";
 import { focusRing, popoverSurface } from "@/lib/ui";
 import {
   ChevronLeftIcon,
@@ -222,6 +223,19 @@ function SectionLabel({ children }: { children: string }) {
 }
 
 const ATSU_BROKEN_KEY = "hana:atsu-images-broken";
+/** Webtoon page downloads allowed at once (the first two ship in the HTML). */
+const WEBTOON_IN_FLIGHT = 3;
+/** How far past the page being read the webtoon queue may run. */
+const WEBTOON_PAGES_AHEAD = 8;
+/**
+ * `router.prefetch` option for a full (not loading-boundary) prefetch. Next
+ * types `kind` as its internal PrefetchKind enum, whose FULL value is "full".
+ */
+const FULL_PREFETCH = { kind: "full" } as unknown as Parameters<
+  ReturnType<typeof useRouter>["prefetch"]
+>[1];
+/** Paged-mode pages decoded ahead of the current spread. */
+const PAGED_PAGES_AHEAD = 4;
 const ATSU_BROKEN_TTL_MS = 10 * 60 * 1000;
 
 function ReaderImage({
@@ -231,9 +245,11 @@ function ReaderImage({
   style,
   width,
   height,
-  loading = "lazy",
+  priority = "auto",
+  deferred = false,
   placeholderClassName = "min-h-[50vh]",
   onFail,
+  onSettled,
 }: {
   src: string;
   alt: string;
@@ -241,18 +257,28 @@ function ReaderImage({
   style?: CSSProperties;
   width?: number;
   height?: number;
-  loading?: "lazy" | "eager";
+  /** Fetch priority; "high" only for the page the reader is looking at. */
+  priority?: "high" | "low" | "auto";
+  /** Hold the request until the reader reaches this page (ordered loading). */
+  deferred?: boolean;
   placeholderClassName?: string;
   /** Called once a page has failed after its automatic retry. */
   onFail?: () => void;
+  /** Called when the page finished loading or failed (frees a queue slot). */
+  onSettled?: () => void;
 }) {
-  const [loaded, setLoaded] = useState(false);
+  // A page decoded ahead of time (or shown before) needs no placeholder, so a
+  // page turn swaps straight to it instead of flashing the skeleton.
+  const [preDecoded] = useState(() => isPageImageReady(src));
+  const [loaded, setLoaded] = useState(preDecoded);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const onFailRef = useRef(onFail);
+  const onSettledRef = useRef(onSettled);
   useEffect(() => {
     onFailRef.current = onFail;
-  }, [onFail]);
+    onSettledRef.current = onSettled;
+  }, [onFail, onSettled]);
 
   const retry = () => {
     setAttempt((value) => value + 1);
@@ -272,19 +298,29 @@ function ReaderImage({
       return;
     }
     setFailed(true);
+    onSettledRef.current?.();
     onFailRef.current?.();
   }, [attempt]);
 
+  const handleLoad = useCallback(() => {
+    setLoaded(true);
+    onSettledRef.current?.();
+  }, []);
+
   const imageRef = useCallback((image: HTMLImageElement | null) => {
     // Cached images can finish loading before hydration attaches onLoad.
-    if (src && image?.complete && image.getAttribute("src") === resolvedSrc) {
-      if (image.naturalWidth > 0) setLoaded(true);
+    if (!deferred && src && image?.complete && image.getAttribute("src") === resolvedSrc) {
+      if (image.naturalWidth > 0) handleLoad();
       else handleError();
     }
-  }, [src, resolvedSrc, handleError]);
+  }, [src, resolvedSrc, deferred, handleError, handleLoad]);
 
+  const sized = Boolean(width && height);
   return (
-    <div className={`relative ${loaded || (width && height) ? "" : "min-h-[50vh]"}`}>
+    <div className={`relative ${loaded || sized ? "" : placeholderClassName}`}>
+      {/* The skeleton sits behind the image instead of hiding it: the page
+          paints the moment its bytes decode, even before hydration, with no
+          fade-in (the old opacity transition read as a flash on every page). */}
       {!loaded && !failed && (
         <div
           className={`absolute inset-0 ${placeholderClassName} animate-pulse rounded-lg bg-zinc-900`}
@@ -311,20 +347,20 @@ function ReaderImage({
         /* eslint-disable-next-line @next/next/no-img-element */
         <img
           ref={imageRef}
-          src={resolvedSrc}
+          src={deferred ? undefined : resolvedSrc}
           alt={alt}
           width={width}
           height={height}
-          loading={loading}
-          fetchPriority={loading === "eager" ? "high" : "auto"}
-          decoding="async"
-          // Atsu pages use the cached Worker; MangaDex pages load directly.
+          fetchPriority={priority}
+          // Only a pre-decoded page may paint synchronously: sync decoding of
+          // freshly downloaded pages blocks frames while scrolling.
+          decoding={preDecoded ? "sync" : "async"}
+          // Atsu pages use the same-origin proxy; others load directly.
           referrerPolicy="no-referrer"
-          onLoad={() => setLoaded(true)}
+          onLoad={handleLoad}
           onError={handleError}
-          className={`${className ?? ""} transition-opacity duration-300 ${
-            loaded ? "opacity-100" : "opacity-0"
-          }`}
+          // A src-less <img> would print its alt text over the skeleton.
+          className={`relative ${deferred ? "invisible" : ""} ${className ?? ""}`}
           style={style}
         />
       )}
@@ -985,10 +1021,41 @@ export function Reader({
       ? `Chapter ${chapterNumber}`
       : null;
 
+  // Webtoon pages load in reading order through a small queue: at most
+  // WEBTOON_IN_FLIGHT downloads at once, refilled nearest-first as each page
+  // settles, up to WEBTOON_PAGES_AHEAD pages past the one being read. Native
+  // lazy loading started every page within ~1250px at once, so on a phone
+  // connection the page in view shared bandwidth with four or five others and
+  // sat on its skeleton. Requested pages stay requested (no reload on scroll
+  // back), and the page in view and the next are always requested at once.
+  const [requestedPages, setRequestedPages] = useState<ReadonlySet<number>>(() => new Set());
+  const [settledPages, setSettledPages] = useState<ReadonlySet<number>>(() => new Set());
+  const onPageSettled = useCallback((index: number) => {
+    setSettledPages((prev) => (prev.has(index) ? prev : new Set(prev).add(index)));
+  }, []);
+  if (mode === "webtoon" && pages.length > 0) {
+    const last = pages.length - 1;
+    const wanted: number[] = [];
+    for (let i = currentPage; i <= Math.min(last, currentPage + WEBTOON_PAGES_AHEAD); i++) wanted.push(i);
+    if (currentPage > 0) wanted.push(currentPage - 1);
+    let inFlight = 0;
+    for (const index of requestedPages) if (!settledPages.has(index)) inFlight++;
+    // Until the first page lands, only the two on screen download, so the
+    // chapter's opening page gets the connection (almost) to itself.
+    const cap = settledPages.size === 0 ? 2 : WEBTOON_IN_FLIGHT;
+    let next: Set<number> | null = null;
+    for (const [rank, index] of wanted.entries()) {
+      if (requestedPages.has(index)) continue;
+      if (rank >= 2 && inFlight >= cap) break;
+      next ??= new Set(requestedPages);
+      next.add(index);
+      inFlight++;
+    }
+    if (next) setRequestedPages(next);
+  }
+
   // Memoize the webtoon page list so scrolling (which only changes `progress`
   // state) doesn't re-create and reconcile every <img> element each frame.
-  // `content-visibility: auto` lets the browser skip rendering/painting of
-  // off-screen pages and reclaim their memory, keeping a long chapter light.
   const webtoonPageElements = useMemo(
     () =>
       pages.map((page, index) => (
@@ -997,7 +1064,9 @@ export function Reader({
           ref={(el) => {
             pageRefs.current[index] = el;
           }}
-          style={{ contentVisibility: "auto", containIntrinsicSize: "auto 1000px" }}
+          // No `content-visibility: auto` here: pages that had scrolled into
+          // view stayed "skipped" (no layout box) for up to ~1.4s on phones.
+          // Known width/height already reserve each page's exact box.
         >
           <ReaderImage
             onFail={handlePageFail}
@@ -1005,13 +1074,15 @@ export function Reader({
             alt={`${chapterPrefix ? `${chapterPrefix} · ` : ""}Page ${index + 1}`}
             width={page.width ?? undefined}
             height={page.height ?? undefined}
-            loading={index === 0 ? "eager" : "lazy"}
+            priority={index === 0 ? "high" : "auto"}
+            deferred={!requestedPages.has(index)}
+            onSettled={() => onPageSettled(index)}
             className="block h-auto w-full"
             placeholderClassName="min-h-[60vh]"
           />
         </div>
       )),
-    [pages, chapterPrefix, handlePageFail],
+    [pages, chapterPrefix, handlePageFail, requestedPages, onPageSettled],
   );
 
   const nextIndex = chapters.findIndex((chapter) => chapter.id === currentChapterId) + 1;
@@ -1272,6 +1343,30 @@ export function Reader({
     controlsTimerRef.current = window.setTimeout(() => setControls(false), 3500);
   }, [isMobile, settingsOpen, open, advanceCount, setControls]);
 
+  // Paged modes: download and decode the next spreads (and the previous
+  // page, for going back) so a turn shows the page in the same frame.
+  useEffect(() => {
+    if (mode === "webtoon" || pages.length === 0) return;
+    let cancelled = false;
+    // The spread on screen comes first (this shares the <img>'s request), so
+    // warming never competes with the page being read; then one page at a
+    // time, nearest first, so the next page never shares bandwidth either.
+    const order = [
+      ...Array.from({ length: pageStep }, (_, i) => pagedIndex + i),
+      ...Array.from({ length: PAGED_PAGES_AHEAD * pageStep }, (_, i) => pagedIndex + pageStep + i),
+      pagedIndex - 1,
+    ].filter((index) => index >= 0 && index < pages.length);
+    (async () => {
+      for (const index of order) {
+        if (cancelled) return;
+        await warmPageImage(pages[index].image, index < pagedIndex + pageStep * 2 ? "high" : "low");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, pages, pagedIndex, pageStep]);
+
   const nextChapterId = useMemo(() => {
     if (!nextHref) return null;
     const parts = nextHref.split("?")[0].split("/");
@@ -1293,13 +1388,21 @@ export function Reader({
     )
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (!controller.signal.aborted && data?.pages?.length) {
-          setPreloadUrls(data.pages.slice(0, 2));
+        if (controller.signal.aborted) return;
+        if (data?.pages?.length) {
+          const first: string[] = data.pages.slice(0, 2);
+          setPreloadUrls(first);
+          for (const url of first) void warmPageImage(url, "low");
         }
+        // The server now has the chapter cached, so prefetch the whole route:
+        // the Next click then renders from memory instead of waiting on the
+        // server behind the loading skeleton. Without "full", dynamic routes
+        // only prefetch down to their loading boundary.
+        if (nextHref) router.prefetch(nextHref, FULL_PREFETCH);
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [mangaId, nextChapterId, nextHref, nearChapterEnd, triedAlternate]);
+  }, [mangaId, nextChapterId, nextHref, nearChapterEnd, triedAlternate, router]);
 
   const pageFit = isMobile ? "width" : settings.fit;
 
@@ -1719,7 +1822,7 @@ export function Reader({
                       alt={`${chapterPrefix ? `${chapterPrefix} · ` : ""}Page ${pagedIndex + 2}`}
                       width={pages[pagedIndex + 1]?.width}
                       height={pages[pagedIndex + 1]?.height}
-                      loading="eager"
+                      priority="high"
                       className="rounded-lg object-contain shadow-2xl shadow-zinc-950/60 ring-1 ring-white/5"
                       style={twoPageFitStyle}
                     />
@@ -1731,7 +1834,7 @@ export function Reader({
                     alt={`${chapterPrefix ? `${chapterPrefix} · ` : ""}Page ${pagedIndex + 1}`}
                     width={pages[pagedIndex]?.width}
                     height={pages[pagedIndex]?.height}
-                    loading="eager"
+                    priority="high"
                     className="rounded-lg object-contain shadow-2xl shadow-zinc-950/60 ring-1 ring-white/5"
                     style={twoPageFitStyle}
                   />
@@ -1743,7 +1846,7 @@ export function Reader({
                       alt={`${chapterPrefix ? `${chapterPrefix} · ` : ""}Page ${pagedIndex + 2}`}
                       width={pages[pagedIndex + 1]?.width}
                       height={pages[pagedIndex + 1]?.height}
-                      loading="lazy"
+                      priority="high"
                       className="rounded-lg object-contain shadow-2xl shadow-zinc-950/60 ring-1 ring-white/5"
                       style={twoPageFitStyle}
                     />
@@ -1769,7 +1872,7 @@ export function Reader({
                     alt={`${chapterPrefix ? `${chapterPrefix} · ` : ""}Page ${pagedIndex + 1}`}
                     width={pages[pagedIndex]?.width}
                     height={pages[pagedIndex]?.height}
-                    loading="eager"
+                    priority="high"
                     className="rounded-lg object-contain shadow-2xl shadow-zinc-950/60 ring-1 ring-white/5"
                     style={fitStyle}
                   />
@@ -1777,37 +1880,6 @@ export function Reader({
               )}
             </div>
             </div>
-
-            {isTwoPage ? (
-                <>
-                  {pages[pagedIndex + 2] && (
-                    <link
-                      rel="preload"
-                      as="image"
-                      referrerPolicy="no-referrer"
-                      href={pages[pagedIndex + 2].image}
-                    />
-                  )}
-                  {pages[pagedIndex + 3] && (
-                    <link
-                      rel="preload"
-                      as="image"
-                      referrerPolicy="no-referrer"
-                      href={pages[pagedIndex + 3].image}
-                    />
-                  )}
-                </>
-              ) : (
-                pages.slice(pagedIndex + 1, pagedIndex + 5).map((page) => (
-                  <link
-                    key={page.id}
-                    rel="preload"
-                    as="image"
-                    referrerPolicy="no-referrer"
-                    href={page.image}
-                  />
-                ))
-              )}
 
             {settings.tapZones && (
               <>

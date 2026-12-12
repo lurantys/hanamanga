@@ -432,6 +432,12 @@ const ATSU_IMAGE_PROXY =
 
 /** Same-origin proxy path for an immutable cdn.atsu.moe file. */
 function atsuProxiedUrl(cdnPath: string): string {
+  if (ATSU_IMAGE_PROXY.startsWith("/") && cdnPath.startsWith("/static/")) {
+    // Path form (`/api/atsu-image/static/.../0.webp`): ending in the file's
+    // extension lets Cloudflare cache it at the edge; `?u=` never caches.
+    const encoded = cdnPath.split("/").map(encodeURIComponent).join("/");
+    return `${ATSU_IMAGE_PROXY}${encoded}`;
+  }
   const separator = ATSU_IMAGE_PROXY.startsWith("/") ? "" : "/";
   return `${ATSU_IMAGE_PROXY}${separator}?u=${encodeURIComponent(cdnPath)}`;
 }

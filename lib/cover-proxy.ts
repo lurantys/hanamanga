@@ -70,6 +70,9 @@ export function proxiedMangadexCover(mangaId: string, fileName: string): string 
  */
 export function upstreamCoverUrl(url: string | null | undefined): string | null {
   if (!url) return null;
+  if (url.startsWith("/api/atsu-image/static/")) {
+    return `https://cdn.atsu.moe${url.slice("/api/atsu-image".length).split("?")[0]}`;
+  }
   if (url.startsWith("/api/atsu-image")) {
     try {
       const parsed = new URL(url, "https://hana.local");

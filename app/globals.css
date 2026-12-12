@@ -238,37 +238,49 @@ h3 {
   --reader-page-gap: 2rem;
 }
 
-/* Reader paged / 2-page slide */
-@keyframes page-slide-next {
+/* Navigation skeleton overlay: appear only if the route is still loading
+   after 150ms, so instant (prefetched) navigations never flash it. */
+@keyframes nav-overlay-in {
   from {
-    opacity: 0;
-    transform: translateX(72px);
+    visibility: hidden;
   }
   to {
-    opacity: 1;
+    visibility: visible;
+  }
+}
+
+.animate-nav-overlay {
+  animation: nav-overlay-in 0s linear 150ms both;
+}
+
+/* Reader paged / 2-page slide. Motion only: fading in from opacity 0 blanked
+   the page for ~180ms on every turn, which read as a flash. */
+@keyframes page-slide-next {
+  from {
+    transform: translateX(28px);
+  }
+  to {
     transform: translateX(0);
   }
 }
 
 @keyframes page-slide-prev {
   from {
-    opacity: 0;
-    transform: translateX(-72px);
+    transform: translateX(-28px);
   }
   to {
-    opacity: 1;
     transform: translateX(0);
   }
 }
 
 .animate-page-next {
-  animation: page-slide-next 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: transform, opacity;
+  animation: page-slide-next 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform;
 }
 
 .animate-page-prev {
-  animation: page-slide-prev 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: transform, opacity;
+  animation: page-slide-prev 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -152,7 +152,7 @@ const cachedReaderProps = unstable_cache(
     return buildReaderPropsUncached(mangaId, chapterId, chapterNumber, skipAtsu);
   },
   // Keep the cached assignment well inside its ~15 minute validity window.
-  ["reader-props-v9"],
+  ["reader-props-v10"],
   { revalidate: 300 },
 );
 

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { Reader } from "@/components/Reader";
 import { buildReaderProps } from "@/lib/reader-data";
 import { fetchCatalogManga } from "@/lib/catalog";
@@ -30,6 +31,11 @@ export async function generateMetadata({
 export default async function ReadPage({ params, searchParams }: ReadPageProps) {
   const { mangaId, chapterId } = await params;
   const { chapter, alt } = await searchParams;
+  // Temporary: reader renders cost AniList quota; log who requests them.
+  const h = await headers();
+  console.log(
+    `[read] ${new Date().toISOString()} ${h.get("next-router-prefetch") ? "prefetch" : h.get("rsc") ? "nav" : "page"} ${mangaId}/${chapterId} ip=${(h.get("cf-connecting-ip") ?? "").replace(/[.:][^.:]+$/, ".x")} ${(h.get("user-agent") ?? "").slice(0, 160)}`,
+  );
   const parsedChapter = typeof chapter === "string" && chapter.trim() !== ""
     ? Number(chapter) : undefined;
   const chapterNumber = parsedChapter !== undefined && Number.isFinite(parsedChapter)

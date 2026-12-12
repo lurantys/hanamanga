@@ -1,3 +1,5 @@
+import { workAsyncStorage } from "next/dist/server/app-render/work-async-storage.external";
+import { workUnitAsyncStorage } from "next/dist/server/app-render/work-unit-async-storage.external";
 import { toMangaId } from "./source";
 import { GENRES } from "./genres";
 import { TtlCache } from "./ttl-cache";
@@ -276,14 +278,17 @@ const usage = new Map<string, UsageLine>();
 const callers = new Map<string, number>();
 let usageTimer: ReturnType<typeof setTimeout> | undefined;
 
-// The app frames that led to an AniList call, innermost first (source maps
-// are on in production, see instrumentation.ts).
+// Which route asked for an AniList call, and how: "request" is a visitor
+// waiting, "prerender-legacy" an ISR (re)render, "unstable-cache" a data
+// cache refill. Uses Next's request context; debugging aid only.
 function callerOf(): string {
-  const frames = (new Error().stack ?? "").split("\n").flatMap((line) => {
-    const hit = /((?:app|lib|components)\/[^\s():]+\.tsx?):(\d+)/.exec(line);
-    return hit && !hit[1].endsWith("lib/anilist.ts") ? [`${hit[1]}:${hit[2]}`] : [];
-  });
-  return frames.slice(0, 3).join(" < ") || "unknown";
+  try {
+    const work = workAsyncStorage.getStore();
+    const unit = workUnitAsyncStorage.getStore();
+    return `${work?.route ?? "no-route"} ${unit?.type ?? "no-unit"}${work?.isStaticGeneration ? " isr" : ""}`;
+  } catch {
+    return "unknown";
+  }
 }
 
 function noteUsage(query: string, variables: Record<string, unknown>, kind: "calls" | "limited" | "blocked"): void {

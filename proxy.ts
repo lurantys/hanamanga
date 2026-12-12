@@ -6,14 +6,6 @@ import { ACCOUNT_MAINTENANCE } from "@/lib/account-status";
 /** Auth refresh for account pages; crawler redirects before reader work. */
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
-  if (pathname.startsWith("/manga/")) {
-    // Manga pages are ISR and each cold one costs AniList quota; log who
-    // asks for them so quota bursts can be traced (crawler vs visitor).
-    const ua = request.headers.get("user-agent") ?? "";
-    const kind = isBotUserAgent(ua) ? "bot" : request.headers.get("rsc") ? "nav" : "page";
-    console.log(`[visit] ${new Date().toISOString()} ${kind} ${pathname} ${ua.slice(0, 80)}`);
-    return NextResponse.next({ request });
-  }
   if (pathname.startsWith("/read/")) {
     if (isBotUserAgent(request.headers.get("user-agent"))) {
       const mangaId = pathname.split("/")[2];
@@ -79,6 +71,5 @@ export const config = {
         value: ".*([Bb][Oo][Tt]|[Ss][Pp][Ii][Dd][Ee][Rr]|[Mm][Ee][Tt][Aa]-[Ee][Xx][Tt][Ee][Rr][Nn][Aa][Ll][Aa][Gg][Ee][Nn][Tt]|[Ff][Aa][Cc][Ee][Bb][Oo][Oo][Kk]|[Ww][Hh][Aa][Tt][Ss][Aa][Pp][Pp]|[Ii][Ff][Rr][Aa][Mm][Ee][Ll][Yy]|[Gg][Oo][Oo][Gg][Ll][Ee]).*",
       }],
     },
-    "/manga/:path*",
   ],
 };

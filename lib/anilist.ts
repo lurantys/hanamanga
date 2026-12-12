@@ -1,5 +1,3 @@
-import { workAsyncStorage } from "next/dist/server/app-render/work-async-storage.external";
-import { workUnitAsyncStorage } from "next/dist/server/app-render/work-unit-async-storage.external";
 import { toMangaId } from "./source";
 import { GENRES } from "./genres";
 import { TtlCache } from "./ttl-cache";
@@ -275,21 +273,7 @@ function assertNotRateLimited(): void {
 // up the 30/minute quota can be traced to their source.
 type UsageLine = { calls: number; limited: number; blocked: number; ids: Set<string> };
 const usage = new Map<string, UsageLine>();
-const callers = new Map<string, number>();
 let usageTimer: ReturnType<typeof setTimeout> | undefined;
-
-// Which route asked for an AniList call, and how: "request" is a visitor
-// waiting, "prerender-legacy" an ISR (re)render, "unstable-cache" a data
-// cache refill. Uses Next's request context; debugging aid only.
-function callerOf(): string {
-  try {
-    const work = workAsyncStorage.getStore();
-    const unit = workUnitAsyncStorage.getStore();
-    return `${work?.route ?? "no-route"} ${unit?.type ?? "no-unit"}${work?.isStaticGeneration ? " isr" : ""}`;
-  } catch {
-    return "unknown";
-  }
-}
 
 function noteUsage(query: string, variables: Record<string, unknown>, kind: "calls" | "limited" | "blocked"): void {
   const name = /query\s+(\w+)/.exec(query)?.[1] ?? "anon";
@@ -298,21 +282,14 @@ function noteUsage(query: string, variables: Record<string, unknown>, kind: "cal
   const id = variables.id ?? variables.search ?? variables.staffId ?? variables.page;
   if (id !== undefined && line.ids.size < 12) line.ids.add(String(id));
   usage.set(name, line);
-  if (kind === "calls" && callers.size < 200) {
-    const caller = `${name} ${callerOf()}`;
-    callers.set(caller, (callers.get(caller) ?? 0) + 1);
-  }
   if (usageTimer || process.env.NODE_ENV === "test") return;
   usageTimer = setTimeout(() => {
     usageTimer = undefined;
     const parts = [...usage].map(
       ([op, l]) => `${op} ${l.calls} sent/${l.limited} 429/${l.blocked} skipped [${[...l.ids].join(",")}]`,
     );
-    const top = [...callers].sort((a, b) => b[1] - a[1]).slice(0, 6)
-      .map(([caller, n]) => `  ${n}x ${caller}`);
     usage.clear();
-    callers.clear();
-    console.log(`[anilist] ${new Date().toISOString()} ${parts.join(" | ")}\n${top.join("\n")}`);
+    console.log(`[anilist] ${new Date().toISOString()} ${parts.join(" | ")}`);
   }, 60_000);
   usageTimer.unref?.();
 }

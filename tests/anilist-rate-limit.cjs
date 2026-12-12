@@ -48,6 +48,21 @@ const timeout = (ms, label) => Promise.race([
   anilist.resetAniListRateLimit();
   global.fetch = async () => ok();
   assert.equal((await anilist.fetchAniListById('10')).title, 'Title');
+  // Near the limit, reader (low-priority) calls are refused locally and the
+  // remaining quota is kept for manga pages.
+  anilist.resetAniListRateLimit();
+  calls = 0;
+  global.fetch = async () => { calls++; return new Response(JSON.stringify({ data: { Media: media } }), { status: 200, headers: { 'x-ratelimit-remaining': '12' } }); };
+  await anilist.fetchAniListById('20');
+  await assert.rejects(anilist.withLowAniListPriority(() => anilist.fetchAniListById('21')), (e) => e.status === 429);
+  assert.equal(calls, 1);
+  assert.equal((await anilist.fetchAniListById('22')).title, 'Title');
+  assert.equal(calls, 2);
+  global.fetch = async () => { calls++; return new Response(JSON.stringify({ data: { Media: media } }), { status: 200, headers: { 'x-ratelimit-remaining': '25' } }); };
+  anilist.resetAniListRateLimit();
+  await anilist.fetchAniListById('23');
+  assert.equal((await anilist.withLowAniListPriority(() => anilist.fetchAniListById('24'))).title, 'Title');
+
   // Saved catalog copies survive a restart and come back under the same id.
   const os = require('node:os');
   process.env.HANA_SNAPSHOT_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'hana-snap-'));
@@ -66,5 +81,5 @@ const timeout = (ms, label) => Promise.race([
   const catalogSource = fs.readFileSync(path.resolve(__dirname, '..', 'lib/catalog.ts'), 'utf8');
   assert.doesNotMatch(catalogSource, /supabase\/server|cookies\(/);
 
-  console.log('AniList rate-limit tests passed: 429 retry, fail-fast window, saved catalog copies');
+  console.log('AniList rate-limit tests passed: 429 retry, fail-fast window, reader quota reserve, saved catalog copies');
 })().catch((error) => { console.error(error); process.exit(1); });

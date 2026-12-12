@@ -56,6 +56,7 @@ const timeout = (ms, label) => Promise.race([
   for (let i = 0; i < 50 && !(await snapshot.readMangaSnapshot('al:7')); i++) await new Promise((r) => setTimeout(r, 20));
   assert.equal((await snapshot.readMangaSnapshot('al:7')).title, 'Saved');
   assert.equal(await snapshot.readMangaSnapshot('al:404'), null);
+  assert.equal((await snapshot.readMangaSnapshot('al%3A7')).title, 'Saved');
   const reloaded = load('lib/manga-snapshot.ts');
   assert.equal((await reloaded.readMangaSnapshot('al:7')).title, 'Saved');
   fs.rmSync(process.env.HANA_SNAPSHOT_DIR, { recursive: true, force: true });

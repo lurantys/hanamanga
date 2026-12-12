@@ -244,6 +244,36 @@ function retryDelay(attempt: number): number {
   return 1000 * 2 ** attempt;
 }
 
+// AniList rate-limits per IP (30 req/min while degraded). Once it says 429,
+// every request from this server fails until the window resets, so waiting
+// and retrying only stalls page renders for 10–25 s before they error. Fail
+// fast instead until Retry-After passes, so callers use their fallbacks now.
+const MAX_INLINE_RETRY_WAIT_MS = 2_000;
+const DEFAULT_RATE_LIMIT_MS = 30_000;
+let rateLimitedUntil = 0;
+
+function noteRateLimit(res: Response): number {
+  const retryAfter = Number(res.headers.get("retry-after"));
+  const reset = Number(res.headers.get("x-ratelimit-reset"));
+  let waitMs = DEFAULT_RATE_LIMIT_MS;
+  if (Number.isFinite(retryAfter) && retryAfter > 0) waitMs = retryAfter * 1000;
+  else if (Number.isFinite(reset) && reset > 0) waitMs = reset * 1000 - Date.now();
+  waitMs = Math.min(Math.max(waitMs, 1_000), 120_000);
+  rateLimitedUntil = Math.max(rateLimitedUntil, Date.now() + waitMs);
+  return waitMs;
+}
+
+function assertNotRateLimited(): void {
+  if (Date.now() < rateLimitedUntil) {
+    throw new AniListError("AniList rate limited", 429);
+  }
+}
+
+/** Test hook: forget any rate-limit window. */
+export function resetAniListRateLimit(): void {
+  rateLimitedUntil = 0;
+}
+
 const anilistCache = new TtlCache<{ expires: number; promise: Promise<unknown> }>(500);
 
 export class AniListError extends Error {
@@ -339,6 +369,7 @@ async function queryAnilist<T>(
     return cached.promise as Promise<T>;
   }
   const promise = (async () => {
+    assertNotRateLimited();
     const res = await fetch(API, {
       method: "POST",
       headers: {
@@ -346,13 +377,16 @@ async function queryAnilist<T>(
         "User-Agent": "Hana/1.0",
       },
       body: JSON.stringify({ query, variables }),
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(8_000),
     });
     if (res.status === 429) {
-      if (attempt >= MAX_RETRIES) {
+      const waitMs = noteRateLimit(res);
+      if (attempt >= 1 || waitMs > MAX_INLINE_RETRY_WAIT_MS) {
         throw new AniListError("AniList rate limited", 429);
       }
-      await new Promise((resolve) => setTimeout(resolve, retryDelay(attempt)));
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+      rateLimitedUntil = 0;
+      anilistCache.delete(key);
       return queryAnilist<T>(query, variables, attempt + 1);
     }
     const json = (await res.json().catch(() => null)) as {

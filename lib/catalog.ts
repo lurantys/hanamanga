@@ -1,3 +1,4 @@
+import { withDeadline } from "./deadline";
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
 import {
@@ -646,12 +647,20 @@ export async function fetchStoredManga(id: string): Promise<Manga | null> {
   }
 }
 
+const PRIMARY_CATALOG_DEADLINE_MS = 8_000;
+
 export async function fetchCatalogMangaWithFallback(
   id: string,
   options: { withStats?: boolean } = {},
 ): Promise<Manga> {
   try {
-    return await fetchCatalogManga(id, options);
+    // Bounded so a slow or rate-limited AniList falls through to the stored
+    // and Atsumaru copies below instead of eating the whole page deadline.
+    return await withDeadline(
+      fetchCatalogManga(id, options),
+      PRIMARY_CATALOG_DEADLINE_MS,
+      "catalog primary",
+    );
   } catch (error) {
     if (isNotFoundError(error)) throw error;
     const stored = await fetchStoredManga(id);

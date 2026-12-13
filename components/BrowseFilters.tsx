@@ -129,7 +129,12 @@ export function BrowseFilters({
   minScore,
 }: BrowseFiltersProps) {
   const router = useRouter();
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerState, setDrawerState] = useState<"closed" | "open" | "closing">("closed");
+  const drawerOpen = drawerState === "open";
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  function closeDrawer() {
+    setDrawerState(window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "closed" : "closing");
+  }
   const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -140,10 +145,11 @@ export function BrowseFilters({
         : null;
     panelRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setDrawerOpen(false);
+      if (event.key === "Escape") closeDrawer();
     };
     const onPointerDown = (event: PointerEvent) => {
-      if (!panelRef.current?.contains(event.target as Node)) setDrawerOpen(false);
+      const target = event.target as Node;
+      if (!panelRef.current?.contains(target) && !triggerRef.current?.contains(target)) closeDrawer();
     };
     document.addEventListener("keydown", onKeyDown);
     document.addEventListener("pointerdown", onPointerDown);
@@ -223,7 +229,8 @@ export function BrowseFilters({
 
         <button
           type="button"
-          onClick={() => setDrawerOpen((value) => !value)}
+          ref={triggerRef}
+          onClick={() => drawerOpen ? closeDrawer() : setDrawerState("open")}
           aria-expanded={drawerOpen}
           aria-controls="browse-filters-panel"
           className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition duration-200 active:scale-[0.97] ${
@@ -244,14 +251,20 @@ export function BrowseFilters({
         </button>
       </div>
 
-      {drawerOpen && (
+      {drawerState !== "closed" && (
         <div
           id="browse-filters-panel"
           ref={panelRef}
           role="region"
           aria-label="Advanced filters"
           tabIndex={-1}
-          className="glass-in rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5 backdrop-blur-xl outline-none"
+          inert={!drawerOpen}
+          onAnimationEnd={(event) => {
+            if (event.target === event.currentTarget && event.animationName === "filters-out") {
+              setDrawerState((state) => state === "closing" ? "closed" : state);
+            }
+          }}
+          className={`${drawerOpen ? "glass-in" : "filters-out"} rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5 backdrop-blur-xl outline-none`}
         >
           <div className="grid gap-6 md:grid-cols-2">
             <div>
@@ -345,7 +358,7 @@ export function BrowseFilters({
               )}
               <button
                 type="button"
-                onClick={() => setDrawerOpen(false)}
+                onClick={() => closeDrawer()}
                 className={`rounded-lg bg-zinc-100 px-4 py-2 text-sm font-bold text-zinc-950 transition-colors duration-200 hover:bg-white ${focusRing}`}
               >
                 Done

@@ -96,9 +96,14 @@ function NavigationLoaderInner() {
   // within a frame or two, and covering the page for that long only flashed
   // the skeleton between the old page and the new one.
   return (
-    <div className="animate-nav-overlay pointer-events-none fixed inset-0 z-[100] overflow-y-auto bg-zinc-950">
-      <RouteSkeleton kind={skeletonForPath(destination)} />
-    </div>
+    <>
+      <div aria-hidden className="navigation-progress pointer-events-none fixed inset-x-0 top-0 z-[120] h-0.5 overflow-hidden bg-red-400/20">
+        <div className="h-full w-1/3 bg-red-400" />
+      </div>
+      <div className="animate-nav-overlay pointer-events-none fixed inset-0 z-[100] overflow-y-auto bg-zinc-950">
+        <RouteSkeleton kind={skeletonForPath(destination)} />
+      </div>
+    </>
   );
 }
 

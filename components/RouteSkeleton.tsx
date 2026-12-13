@@ -78,7 +78,7 @@ function MangaSkeleton() {
       <Block className="h-[34dvh] min-h-[260px] rounded-none bg-gradient-to-t from-zinc-950 to-zinc-800 md:h-[46dvh] md:min-h-[320px]" />
       <div className="relative z-10 mx-auto -mt-44 max-w-lg px-5 md:hidden">
         <div className="flex flex-col items-center text-center">
-          <Block className="aspect-[2/3] w-[48vw] max-w-[220px] rounded-[14px]" />
+          <div data-cover-slot className="bg-zinc-800 motion-safe:animate-pulse aspect-[2/3] w-[48vw] max-w-[220px] rounded-[14px]" />
           <Block className="mx-auto mt-5 h-7 w-2/3 max-w-sm rounded-md" />
           <div className="mt-3 flex flex-wrap justify-center gap-2">
             <Block className="h-7 w-20 rounded-full" />
@@ -104,7 +104,7 @@ function MangaSkeleton() {
 
       <div className="relative z-10 mx-auto -mt-52 hidden max-w-5xl px-10 md:block">
         <div className="flex items-start gap-10">
-          <Block className="aspect-[2/3] w-56 shrink-0 rounded-xl" />
+          <div data-cover-slot className="bg-zinc-800 motion-safe:animate-pulse aspect-[2/3] w-56 shrink-0 rounded-xl" />
           <div className="flex-1 space-y-5 pb-2">
             <Block className="h-11 w-3/4 max-w-xl rounded-md" />
             <div className="flex flex-wrap gap-2">

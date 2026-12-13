@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source not "../private";
 
 /* Netflix Sans — fetched from Netflix CDN for Home branding */
 @font-face {
@@ -407,4 +408,25 @@ body {
 
 *::-webkit-scrollbar-corner {
   background: transparent;
+}
+
+@keyframes hana-reveal {
+  from { opacity: 0; translate: 0 6px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-moving-cover] [data-cover-slot] { visibility: hidden; }
+  [data-manga-details] h1,
+  .search-expanded a[href^="/manga/"] {
+    animation: hana-reveal 200ms ease-out backwards;
+  }
+  [data-manga-details] > :first-child {
+    animation: hana-reveal 280ms ease-out backwards;
+  }
+  .manga-card-surface:active { scale: .98; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-form { transition: none; }
 }

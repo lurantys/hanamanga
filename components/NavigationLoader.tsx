@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
+import { animateCover } from "./animateCover";
 import { RouteSkeleton } from "./RouteSkeleton";
 
 const MAX_VISIBLE_MS = 10_000;
@@ -56,6 +57,7 @@ function NavigationLoaderInner() {
   }, [destination]);
 
   useEffect(() => {
+    let cancelCover: (() => void) | undefined;
     const beginNavigation = (event: MouseEvent) => {
       if (event.defaultPrevented || ("button" in event && event.button !== 0)) return;
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -73,6 +75,8 @@ function NavigationLoaderInner() {
         const route = next.pathname + next.search;
         if (route === currentRoute()) return;
         setDestination(next.pathname);
+        cancelCover?.();
+        cancelCover = animateCover(anchor, next.pathname);
       } catch {
         // Ignore invalid or non-navigation links.
       }
@@ -82,6 +86,7 @@ function NavigationLoaderInner() {
     // of a scroll; showing the full-screen loader then interrupts the gesture.
     document.addEventListener("click", beginNavigation, true);
     return () => {
+      cancelCover?.();
       document.removeEventListener("click", beginNavigation, true);
     };
   }, []);

@@ -409,7 +409,7 @@ export default async function MangaPage({ params }: MangaPageProps) {
   );
 
   return (
-    <main className="bg-zinc-950 pb-24">
+    <main data-manga-details className="bg-zinc-950 pb-24">
       {/* ===== Banner ===== */}
       <div className="relative h-[34dvh] min-h-[260px] w-full overflow-hidden md:h-[46dvh] md:min-h-[320px]">
         {headerImage ? (
@@ -432,7 +432,7 @@ export default async function MangaPage({ params }: MangaPageProps) {
       <div className="relative z-10 mx-auto -mt-44 max-w-lg px-5 md:hidden">
         <div className="flex flex-col items-center text-center">
           {/* Cover art — viewport-relative sizing like hero, centered with cinematic shadow */}
-          <div className="relative shrink-0 overflow-hidden rounded-[14px] bg-zinc-900 shadow-[0_24px_64px_rgba(0,0,0,0.65),0_8px_24px_rgba(0,0,0,0.5)] ring-1 ring-white/10">
+          <div data-cover-slot className="relative shrink-0 overflow-hidden rounded-[14px] bg-zinc-900 shadow-[0_24px_64px_rgba(0,0,0,0.65),0_8px_24px_rgba(0,0,0,0.5)] ring-1 ring-white/10">
             {manga.coverUrl ? (
               <Image
                 src={manga.coverUrl}
@@ -602,7 +602,7 @@ export default async function MangaPage({ params }: MangaPageProps) {
         <div className="flex items-start gap-10">
           {/* Cover art */}
           <div className="relative w-56 shrink-0">
-            <div className="aspect-[2/3] overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 shadow-2xl shadow-zinc-950/70 ring-1 ring-white/10">
+            <div data-cover-slot className="aspect-[2/3] overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 shadow-2xl shadow-zinc-950/70 ring-1 ring-white/10">
               {manga.coverUrl ? (
                 <Image
                   src={manga.coverUrl}

@@ -1,5 +1,7 @@
 "use client";
 
+import { changeCollection } from "@/components/collectionMotion";
+
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -73,7 +75,7 @@ export function MangaCard({
       : `${manga.title}. Open detail page.`);
 
   return (
-    <div className={`group relative w-36 shrink-0 snap-start md:w-44 ${className}`}>
+    <div data-collection-item className={`group relative w-36 shrink-0 snap-start md:w-44 ${className}`}>
       <Link
         href={href ?? `/manga/${manga.id}`}
         prefetch={false}
@@ -190,10 +192,12 @@ export function MangaCard({
               aria-label={saved ? `Remove ${manga.title} from library` : `Add ${manga.title} to library`}
               aria-pressed={saved}
               title={saved ? "Remove from Library" : "Add to Library"}
-              onClick={() => toggleLibrary({ ...manga, genres: manga.genres ?? [], availableLanguages: [] } as Manga)}
+              onClick={() => changeCollection(() => {
+                toggleLibrary({ ...manga, genres: manga.genres ?? [], availableLanguages: [] } as Manga);
+              })}
               className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-white/20 bg-zinc-800/80 text-zinc-100 transition-colors hover:bg-zinc-700"
             >
-              <svg viewBox="0 0 24 24" fill={saved ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" className="h-3.5 w-3.5" aria-hidden>
+              <svg key={String(saved)} viewBox="0 0 24 24" fill={saved ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" className="action-confirm h-3.5 w-3.5" aria-hidden>
                 <path d="M4 4v16l8-4 8 4V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2z" />
               </svg>
             </button>

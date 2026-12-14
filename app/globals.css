@@ -459,3 +459,47 @@ body {
   }
   .filters-out { animation-duration: 1ms; }
 }
+
+@keyframes collection-exit {
+  to { opacity: 0; scale: .92; translate: 0 -6px; }
+}
+
+@keyframes action-confirm {
+  0% { opacity: .5; scale: .78; }
+  60% { scale: 1.08; }
+  100% { opacity: 1; scale: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-collection-motion]::view-transition-group(*) {
+    animation-duration: 260ms;
+    animation-timing-function: cubic-bezier(.22, 1, .36, 1);
+  }
+  :root[data-collection-motion]::view-transition-old(*):only-child {
+    animation: collection-exit 160ms ease-in both;
+  }
+  :root[data-collection-motion]::view-transition-new(*):only-child {
+    animation: hana-reveal 220ms ease-out both;
+  }
+  :root[data-collection-motion]::view-transition-old(root),
+  :root[data-collection-motion]::view-transition-new(root) {
+    animation-duration: 160ms;
+  }
+  [data-collection-item] [aria-label="Finished"],
+  [role="img"][aria-label="Read"],
+  .action-confirm {
+    animation: action-confirm 240ms cubic-bezier(.22, 1, .36, 1) both;
+  }
+  .collection-reveal {
+    animation: hana-reveal 200ms ease-out backwards;
+  }
+  :where(button[aria-pressed], button[aria-haspopup], button[role="menuitem"],
+    button[role="switch"], .continue-remove, .collection-action):enabled:active {
+    scale: .96;
+  }
+  .collection-action, .continue-remove, button[aria-pressed] {
+    transition-property: color, background-color, border-color, opacity, scale, transform;
+    transition-duration: 180ms;
+    transition-timing-function: cubic-bezier(.22, 1, .36, 1);
+  }
+}

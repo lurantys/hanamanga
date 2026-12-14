@@ -1,5 +1,7 @@
 "use client";
 
+import { changeCollection } from "@/components/collectionMotion";
+
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useAuth } from "@/lib/auth";
 import { Carousel } from "./Carousel";
@@ -105,7 +107,7 @@ export function ContinueRow() {
                 type="button"
                 aria-label={`Remove ${title} from Continue Reading`}
                 title="Remove from Continue Reading"
-                onClick={() => clearProgress(entry.mangaId)}
+                onClick={() => changeCollection(() => clearProgress(entry.mangaId))}
                 className={`continue-remove pointer-events-auto absolute left-1.5 top-1.5 z-20 inline-flex h-5 w-5 items-center justify-center rounded-full border border-white/20 bg-zinc-950/80 text-zinc-300 shadow-lg transition-all duration-200 hover:border-white/40 hover:bg-red-500 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 md:group-hover:z-50 md:group-focus-within:z-50 pointer-coarse:opacity-100 ${focusRing}`}
               >
                 <svg

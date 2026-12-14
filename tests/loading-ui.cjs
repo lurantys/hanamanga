@@ -122,6 +122,7 @@ async function visible(page, selector) { await page.locator(selector).waitFor({ 
   releasePreload();
   await page.locator('link[rel="preload"][href="/next-page.svg"]').waitFor({ state: 'attached' });
   assert.equal(preloadRequests, 1, 'scroll ticks must not abort/restart preloading');
+  await require('./collection-motion.cjs')(page, base);
   assert.deepEqual(errors, []);
   console.log('Loading UI checks passed: 10 routes at 3 widths, query changes, failed covers, pagination, reader preloading');
 })().catch(async (error) => { if (page) await page.screenshot({ path: '/tmp/hana-loading-failure.png' }); console.error(error); console.error(output.slice(-2500)); process.exitCode = 1; }).finally(async () => {

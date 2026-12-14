@@ -226,7 +226,7 @@ export function AtsuChapterList({
                 });
               }
             }}
-            className={`${chipButton} shrink-0 py-2`}
+            className={`collection-action ${chipButton} shrink-0 py-2`}
           >
             Mark all read
           </button>
@@ -277,7 +277,7 @@ export function AtsuChapterList({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <div key={`${selected}-${order}`} className="collection-reveal grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {visibleChapters.map((chapter) => {
             const isRead = readChapters.has(chapter.id);
             return (

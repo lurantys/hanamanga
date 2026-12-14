@@ -131,12 +131,12 @@ export function MangaChapterList({
             </button>
           ))}
         </div>
-        <button type="button" onClick={markEverythingRead} className={chipButton}>
+        <button type="button" onClick={markEverythingRead} className={`collection-action ${chipButton}`}>
           Mark all read
         </button>
       </div>
 
-      <div className="flex flex-col gap-8">
+      <div key={order} className="collection-reveal flex flex-col gap-8">
         {visibleVolumes.map(({ volume, chapters }) => (
           <div key={volume ?? "no-volume"}>
             <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-zinc-500">

@@ -1,5 +1,7 @@
 "use client";
 
+import { changeCollection } from "@/components/collectionMotion";
+
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -237,7 +239,7 @@ function CardMenu({
                 role="menuitem"
                 onClick={() => {
                   setOpen(false);
-                  onToggleRead();
+                  changeCollection(onToggleRead);
                 }}
                 className={`${dropdownItem} ${dropdownItemDefault}`}
               >
@@ -252,7 +254,7 @@ function CardMenu({
             role="menuitem"
             onClick={() => {
               setOpen(false);
-              onRemove();
+              changeCollection(onRemove);
             }}
             className={`${dropdownItem} text-red-300 hover:bg-red-500/10 hover:text-red-200`}
           >
@@ -293,7 +295,7 @@ function GridCard({
   removeLabel?: string;
 }) {
   return (
-    <div className="group relative">
+    <div data-collection-item className="group relative">
       <Link
         href={href}
         prefetch={false}
@@ -411,7 +413,7 @@ function ListCard({
   removeLabel?: string;
 }) {
   return (
-    <div className="group relative flex items-center gap-3.5 rounded-xl border border-white/10 bg-zinc-900/50 p-2.5 transition-colors hover:border-white/20 hover:bg-zinc-900/80">
+    <div data-collection-item className="group relative flex items-center gap-3.5 rounded-xl border border-white/10 bg-zinc-900/50 p-2.5 transition-colors hover:border-white/20 hover:bg-zinc-900/80">
       <Link
         href={href}
         prefetch={false}
@@ -608,7 +610,7 @@ export default function LibraryPage() {
               <button
                 key={option.key}
                 type="button"
-                onClick={() => setFilter(option.key)}
+                onClick={() => changeCollection(() => setFilter(option.key))}
                 aria-label={`Show ${option.label.toLowerCase()} manga`}
                 aria-pressed={filter === option.key}
                 className={`rounded-full px-4 py-1.5 text-sm font-medium transition duration-200 active:scale-[0.97] ${focusRing} ${
@@ -626,13 +628,13 @@ export default function LibraryPage() {
             label="Sort library"
             value={sort}
             options={SORTS}
-            onChange={(value) => setSort(value as SortKey)}
+            onChange={(value) => changeCollection(() => setSort(value as SortKey))}
           />
 
           <div className="flex gap-1.5 rounded-full border border-white/10 bg-zinc-900/60 p-1 backdrop-blur-xl">
             <button
               type="button"
-              onClick={() => setView("grid")}
+              onClick={() => changeCollection(() => setView("grid"))}
               aria-label="Grid view"
               aria-pressed={view === "grid"}
               className={`flex h-8 w-8 items-center justify-center rounded-full transition duration-200 active:scale-[0.97] ${focusRing} ${
@@ -659,7 +661,7 @@ export default function LibraryPage() {
             </button>
             <button
               type="button"
-              onClick={() => setView("list")}
+              onClick={() => changeCollection(() => setView("list"))}
               aria-label="List view"
               aria-pressed={view === "list"}
               className={`flex h-8 w-8 items-center justify-center rounded-full transition duration-200 active:scale-[0.97] ${focusRing} ${
@@ -760,7 +762,7 @@ export default function LibraryPage() {
               action={
                 <button
                   type="button"
-                  onClick={() => setQuery("")}
+                  onClick={() => changeCollection(() => setQuery(""))}
                   className={`text-sm font-semibold text-zinc-200 underline-offset-4 hover:underline ${focusRing}`}
                 >
                   Clear search
@@ -807,7 +809,7 @@ export default function LibraryPage() {
               action={
                 <button
                   type="button"
-                  onClick={() => setFilter("all")}
+                  onClick={() => changeCollection(() => setFilter("all"))}
                   className={`text-sm font-semibold text-zinc-200 underline-offset-4 hover:underline ${focusRing}`}
                 >
                   Show all

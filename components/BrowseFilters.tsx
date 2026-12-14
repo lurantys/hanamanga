@@ -351,7 +351,7 @@ export function BrowseFilters({
                 <button
                   type="button"
                   onClick={clearAll}
-                  className={`rounded-lg border border-white/10 bg-zinc-800/60 px-4 py-2 text-sm font-semibold text-zinc-300 transition-colors duration-200 hover:border-red-400/40 hover:text-white ${focusRing}`}
+                  className={`collection-action rounded-lg border border-white/10 bg-zinc-800/60 px-4 py-2 text-sm font-semibold text-zinc-300 transition-colors duration-200 hover:border-red-400/40 hover:text-white ${focusRing}`}
                 >
                   Clear all
                 </button>
@@ -369,14 +369,14 @@ export function BrowseFilters({
       )}
 
       {(genres.length > 0 || origin || yearFrom || yearTo || minScore) && (
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div key={JSON.stringify([genres, origin, yearFrom, yearTo, minScore])} className="collection-reveal flex flex-wrap items-center gap-1.5">
           {genres.map((genre) => (
             <button
               key={genre}
               type="button"
               onClick={() => toggleGenre(genre)}
               aria-label={`Remove genre ${genre}`}
-              className="inline-flex items-center gap-1.5 rounded-full border border-red-400/40 bg-red-500/10 px-3 py-1 text-xs font-semibold text-red-300 transition-colors hover:border-red-400/60 hover:text-white"
+              className="collection-action inline-flex items-center gap-1.5 rounded-full border border-red-400/40 bg-red-500/10 px-3 py-1 text-xs font-semibold text-red-300 transition-colors hover:border-red-400/60 hover:text-white"
             >
               {genre}
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="h-3 w-3" aria-hidden>
@@ -389,7 +389,7 @@ export function BrowseFilters({
               type="button"
               onClick={() => push({ origin: "" })}
               aria-label="Remove origin filter"
-              className="inline-flex items-center gap-1.5 rounded-full border border-red-400/40 bg-red-500/10 px-3 py-1 text-xs font-semibold text-red-300 transition-colors hover:border-red-400/60 hover:text-white"
+              className="collection-action inline-flex items-center gap-1.5 rounded-full border border-red-400/40 bg-red-500/10 px-3 py-1 text-xs font-semibold text-red-300 transition-colors hover:border-red-400/60 hover:text-white"
             >
               {originLabel ?? origin}
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="h-3 w-3" aria-hidden>
@@ -402,7 +402,7 @@ export function BrowseFilters({
               type="button"
               onClick={() => push({ yearFrom: "", yearTo: "" })}
               aria-label="Remove year range filter"
-              className="inline-flex items-center gap-1.5 rounded-full border border-red-400/40 bg-red-500/10 px-3 py-1 text-xs font-semibold text-red-300 transition-colors hover:border-red-400/60 hover:text-white"
+              className="collection-action inline-flex items-center gap-1.5 rounded-full border border-red-400/40 bg-red-500/10 px-3 py-1 text-xs font-semibold text-red-300 transition-colors hover:border-red-400/60 hover:text-white"
             >
               {yearFrom ? yearFrom : "…"}–{yearTo ? yearTo : "…"}
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="h-3 w-3" aria-hidden>
@@ -415,7 +415,7 @@ export function BrowseFilters({
               type="button"
               onClick={() => push({ minScore: "" })}
               aria-label="Remove minimum score filter"
-              className="inline-flex items-center gap-1.5 rounded-full border border-red-400/40 bg-red-500/10 px-3 py-1 text-xs font-semibold text-red-300 transition-colors hover:border-red-400/60 hover:text-white"
+              className="collection-action inline-flex items-center gap-1.5 rounded-full border border-red-400/40 bg-red-500/10 px-3 py-1 text-xs font-semibold text-red-300 transition-colors hover:border-red-400/60 hover:text-white"
             >
               {minScoreLabel ?? minScore}
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="h-3 w-3" aria-hidden>

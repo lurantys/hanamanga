@@ -28,14 +28,7 @@ function HomeSkeleton() {
     <main aria-label="Loading home page" aria-busy="true" className="min-h-screen bg-zinc-950 pb-24">
       <HeroLoading />
       <div className="relative z-10 -mt-6 space-y-10 md:-mt-16">
-        {[
-          "Trending Now",
-          "Manga",
-          "Webtoons & Manhwa",
-          "Manhua",
-        ].map((title) => (
-          <MangaRowLoading key={title} title={title} />
-        ))}
+        <MangaRowLoading />
       </div>
     </main>
   );

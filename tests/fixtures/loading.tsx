@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { HomeRows } from "@/components/HomeRows";
+import { ContinueRow } from "@/components/ContinueRow";
 import { RouteSkeleton } from "@/components/RouteSkeleton";
 import { BrowseGrid } from "@/components/BrowseGrid";
 import { SearchLiveResults } from "@/components/SearchLiveResults";
@@ -15,6 +17,12 @@ export default function LoadingFixture() {
   const [view, setView] = useState<string>("browse");
   const [query, setQuery] = useState("first");
   return <>
+    {view === "browse" && <div hidden data-home-rows="">
+      <HomeRows>
+        <ContinueRow />
+        <section aria-label="Trending Now" />
+      </HomeRows>
+    </div>}
     <nav className="fixed top-0 left-0 z-[200] flex flex-wrap gap-2 bg-zinc-950 p-2">
       {[...kinds, "pagination", "live-search", "cover", "reader-content"].map((kind) => <button key={kind} onClick={() => setView(kind)}>{kind}</button>)}
     </nav>

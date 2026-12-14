@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { HeroSpotlight } from "@/components/HeroSpotlight";
 import { HeroLoading } from "@/components/HeroLoading";
 import { MangaRowLoading } from "@/components/MangaRowLoading";
+import { HomeRows } from "@/components/HomeRows";
 import { ContinueRow } from "@/components/ContinueRow";
 import { LibraryRow } from "@/components/LibraryRow";
 import { RecommendedRow } from "@/components/RecommendedRow";
@@ -115,27 +116,29 @@ export default function Home() {
       </Suspense>
 
       <div className="relative z-10 -mt-6 space-y-10 pb-24 md:-mt-16">
-        <ContinueRow />
-        <LibraryRow />
+        <HomeRows>
+          <ContinueRow />
+          <LibraryRow />
 
-        <Suspense fallback={<MangaRowLoading title="Trending Now" />}>
-          <TrendingRow />
-        </Suspense>
+          <Suspense fallback={<MangaRowLoading title="Trending Now" />}>
+            <TrendingRow />
+          </Suspense>
 
-        <RecommendedRow />
-        <NewChaptersRow />
+          <RecommendedRow />
+          <NewChaptersRow />
 
-        <Suspense fallback={<MangaRowLoading title="Manga" />}>
-          <MangaRowSection />
-        </Suspense>
+          <Suspense fallback={<MangaRowLoading title="Manga" />}>
+            <MangaRowSection />
+          </Suspense>
 
-        <Suspense fallback={<MangaRowLoading title="Webtoons & Manhwa" />}>
-          <WebtoonsRow />
-        </Suspense>
+          <Suspense fallback={<MangaRowLoading title="Webtoons & Manhwa" />}>
+            <WebtoonsRow />
+          </Suspense>
 
-        <Suspense fallback={<MangaRowLoading title="Manhua" />}>
-          <ManhuaRow />
-        </Suspense>
+          <Suspense fallback={<MangaRowLoading title="Manhua" />}>
+            <ManhuaRow />
+          </Suspense>
+        </HomeRows>
       </div>
     </main>
   );

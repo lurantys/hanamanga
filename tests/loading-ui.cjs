@@ -34,7 +34,19 @@ async function visible(page, selector) { await page.locator(selector).waitFor({ 
   page.on('pageerror', (error) => errors.push(error.message));
   await page.route('**/broken-cover.png', (route) => route.abort());
   await page.route('**/test-page.svg?*', (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800"><rect width="600" height="800" fill="#555"/></svg>' }));
+  await page.addInitScript(() => {
+    localStorage.setItem('hana:progress', JSON.stringify({
+      'al:1': { mangaId: 'al:1', chapterId: 'chapter-1', mangaTitle: 'Saved title', chapterLabel: 'Chapter 1', scrollFraction: 0.5, updatedAt: Date.now() },
+    }));
+    window.firstHomeRow = null;
+    new MutationObserver(() => {
+      const first = document.querySelector('[data-home-rows] section:not([aria-busy])');
+      if (first) window.firstHomeRow ??= first.getAttribute('aria-label');
+    }).observe(document, { childList: true, subtree: true });
+  });
   await page.goto(`${base}/loading-regression-fixture`);
+  await page.waitForFunction(() => window.firstHomeRow);
+  assert.equal(await page.evaluate(() => window.firstHomeRow), 'Continue Reading');
   await visible(page, 'main[aria-label="Loading browse page"]');
   for (const width of [390, 1024, 1280]) {
     await page.setViewportSize({ width, height: 900 });

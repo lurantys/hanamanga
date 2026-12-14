@@ -6,8 +6,7 @@ import { MangaCard } from "./MangaCard";
 import { getLibrarySnapshot, subscribeLibrary } from "@/lib/library";
 import { getAllProgress } from "@/lib/progress";
 import { loadUserManga } from "@/lib/userManga";
-import { fetchJsonCached } from "@/lib/api-fetch";
-import type { Manga } from "@/lib/mangadex";
+import { fetchRecommendations, type RecommendationRow } from "@/lib/api-fetch";
 
 const EMPTY_LIBRARY = {} as Record<string, never>;
 
@@ -28,13 +27,13 @@ export function RecommendedRow() {
     getLibrarySnapshot,
     () => EMPTY_LIBRARY,
   );
-  const [manga, setManga] = useState<Manga[]>([]);
+  const [row, setRow] = useState<RecommendationRow | null>(null);
 
   useEffect(() => {
     // Clear stale recommendations immediately when library changes;
     // the fetch below will repopulate. This is an intentional reset-on-prop-change.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setManga([]);
+    setRow(null);
 
   }, [library]);
 
@@ -82,13 +81,11 @@ export function RecommendedRow() {
           limit: "18",
           seed: String(Math.abs(h) % 1_000_000),
         });
-        return fetchJsonCached<{ data?: Manga[] }>(
+        return fetchRecommendations(
           `/api/recommend?${params.toString()}`,
         )
-          .then((json) => {
-            if (!active) return;
-            const data: Manga[] = json?.data ?? [];
-            if (data.length) setManga(data);
+          .then((result) => {
+            if (active && result.data.length) setRow(result);
           })
           .catch(() => {});
       })
@@ -99,12 +96,16 @@ export function RecommendedRow() {
     };
   }, [library]);
 
-  if (manga.length === 0) return null;
+  if (!row) return null;
 
   return (
     <Carousel title="Recommended for You" ariaLabel="Recommended for You">
-      {manga.map((item) => (
-        <MangaCard key={item.id} manga={item} />
+      {row.data.map((item) => (
+        <MangaCard
+          key={item.id}
+          manga={item}
+          onCoverResult={(loaded) => row.coverResult(item.id, loaded)}
+        />
       ))}
     </Carousel>
   );

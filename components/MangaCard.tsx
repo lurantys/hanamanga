@@ -25,6 +25,7 @@ type MangaCardProps = {
   coverExtra?: ReactNode;
   /** Rendered after the link inside the group wrapper (action buttons). */
   actions?: ReactNode;
+  onCoverResult?: (loaded: boolean) => void;
 };
 
 export function MangaCard({
@@ -35,6 +36,7 @@ export function MangaCard({
   subtitle,
   coverExtra,
   actions,
+  onCoverResult,
 }: MangaCardProps) {
   const genres = (manga.genres ?? []).slice(0, 2);
   const rating = manga.rating ?? 0;
@@ -93,8 +95,14 @@ export function MangaCard({
                 fill
                 sizes="(max-width: 768px) 144px, 176px"
                 referrerPolicy="no-referrer"
-                onLoad={() => setLoadedSrc(coverSrc)}
-                onError={() => setFailedSrc(coverSrc)}
+                onLoad={() => {
+                  setLoadedSrc(coverSrc);
+                  onCoverResult?.(true);
+                }}
+                onError={() => {
+                  setFailedSrc(coverSrc);
+                  onCoverResult?.(false);
+                }}
                 className={`object-cover transition-opacity duration-300 ${
                   loaded ? "opacity-100" : "opacity-0"
                 }`}

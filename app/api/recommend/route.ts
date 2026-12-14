@@ -7,57 +7,45 @@ export const dynamic = "force-dynamic";
 
 const POOL_FETCH_LIMIT = 24;
 
-const cachedPools = stableCache(
-  async (tags: string[], offsetBase: number): Promise<Manga[][]> => {
-    const pools: Manga[][] = [];
-    for (const tag of tags.slice(0, 4)) {
-      try {
-        const result = await fetchAniListList({
-          limit: POOL_FETCH_LIMIT,
-          offset: offsetBase,
-          genre: tag,
-          sort: "popular",
-        });
-        pools.push(result.data);
-      } catch {
-        try {
-          const tagId = await getTagId(tag);
-          const result = await fetchMangaList({
-            limit: POOL_FETCH_LIMIT,
-            offset: offsetBase,
-            order: { followedCount: "desc" },
-            includedTags: tagId ? [tagId] : undefined,
-          });
-          pools.push(result.data);
-        } catch {
-          // skip genres neither source can filter on
-        }
-      }
-    }
-    try {
-      const general = await fetchAniListList({
-        limit: POOL_FETCH_LIMIT,
-        offset: offsetBase + 40,
-        sort: "popular",
-      });
-      pools.push(general.data);
-    } catch {
-      try {
-        const general = await fetchMangaList({
-          limit: POOL_FETCH_LIMIT,
-          offset: offsetBase + 40,
-          order: { followedCount: "desc" },
-        });
-        pools.push(general.data);
-      } catch {
-        // fall through to the pools already collected
-      }
-    }
-    return pools;
+// Only share AniList candidate metadata. The browser verifies the actual
+// images before it caches a personalized row.
+const aniListPool = stableCache(
+  async (genre: string, offset: number): Promise<Manga[]> => {
+    const result = await fetchAniListList({
+      limit: POOL_FETCH_LIMIT, offset, genre, sort: "popular",
+    });
+    const cards = result.data.filter((item) => item.coverUrl?.startsWith("https://"));
+    if (!cards.length) throw new Error("No AniList covers available");
+    return cards;
   },
-  ["api-recommend-pools"],
+  ["api-recommend-anilist-v2"],
   { revalidate: 300 },
 );
+
+async function loadPools(tags: string[], offsetBase: number): Promise<Manga[][]> {
+  const pools: Manga[][] = [];
+  for (const tag of [...tags, ""]) {
+    const offset = tag ? offsetBase : offsetBase + 40;
+    try {
+      pools.push(await aniListPool(tag, offset));
+    } catch {
+      // Keep fallback results outside the persistent cache so the next
+      // request retries AniList as soon as its rate limit allows.
+      try {
+        const tagId = tag && await getTagId(tag);
+        const result = await fetchMangaList({
+          limit: POOL_FETCH_LIMIT, offset,
+          order: { followedCount: "desc" },
+          includedTags: tagId ? [tagId] : undefined,
+        });
+        if (result.data.length) pools.push(result.data);
+      } catch {
+        // Keep any other available pools.
+      }
+    }
+  }
+  return pools;
+}
 
 function parseWeightedTags(raw: string): { name: string; weight: number }[] {
   return raw
@@ -127,9 +115,7 @@ export async function GET(request: Request) {
   }
 
   const offsetBase = (seed % 12) * POOL_FETCH_LIMIT;
-  // Dedupe (case-insensitive, weight order preserved) and slice to the 4
-  // tags actually fetched: trailing tags were part of the cache key but
-  // never used, minting distinct entries for identical fetches.
+  // Keep the four highest-weight distinct genres.
   const seenTags = new Set<string>();
   const tagNames: string[] = [];
   for (const tag of weighted.map((entry) => entry.name.trim()).filter(Boolean)) {
@@ -139,7 +125,7 @@ export async function GET(request: Request) {
     tagNames.push(tag);
     if (tagNames.length === 4) break;
   }
-  const pools = await cachedPools(tagNames, offsetBase);
+  const pools = await loadPools(tagNames, offsetBase);
 
   let candidates: Manga[] = [];
   if (pools.length) {
@@ -172,7 +158,7 @@ export async function GET(request: Request) {
   }
 
   const scored = candidates
-    .filter((manga) => !exclude.has(manga.id))
+    .filter((manga) => manga.coverUrl?.startsWith("https://") && !exclude.has(manga.id))
     .map((manga) => ({
       manga,
       score: recommendationScore(manga, weightByName, totalWeight, seed),
@@ -186,7 +172,7 @@ export async function GET(request: Request) {
     { data: scored.map(toCardManga) },
     {
       headers: {
-        "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=600",
+        "Cache-Control": "private, no-store",
       },
     },
   );

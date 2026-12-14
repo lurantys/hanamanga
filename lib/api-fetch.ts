@@ -1,3 +1,5 @@
+import type { Manga } from "./mangadex";
+
 // Session-scoped GET JSON cache for internal /api calls.
 //
 // Identical in-flight requests share one promise, and repeat reads within the
@@ -14,6 +16,14 @@ export function clearFetchJsonCache(): void {
   inflight.clear();
 }
 
+function remember(url: string, data: unknown, expires: number) {
+  memory.set(url, { expires, data });
+  if (memory.size > 200) {
+    const oldest = memory.keys().next();
+    if (!oldest.done) memory.delete(oldest.value);
+  }
+}
+
 export function fetchJsonCached<T>(
   url: string,
   ttlMs = 120_000,
@@ -26,16 +36,12 @@ export function fetchJsonCached<T>(
   if (ongoing) return ongoing as Promise<T | null>;
 
   const generation = cacheGeneration;
-  const task = fetch(url)
+  const task = fetch(url, ttlMs === 0 ? { cache: "no-store" } : undefined)
     .then((res) => (res.ok ? res.json() : null) as Promise<T | null>)
     .then((json) => {
-      if (json !== null && json !== undefined) {
+      if (ttlMs > 0 && json !== null && json !== undefined) {
         if (generation !== cacheGeneration) return json;
-        memory.set(url, { expires: Date.now() + ttlMs, data: json });
-        if (memory.size > 200) {
-          const oldest = memory.keys().next();
-          if (!oldest.done) memory.delete(oldest.value);
-        }
+        remember(url, json, Date.now() + ttlMs);
       }
       return json;
     })
@@ -47,4 +53,37 @@ export function fetchJsonCached<T>(
   };
   task.then(cleanup, cleanup);
   return task;
+}
+
+// Recommendations need proof from the rendered images, so share in-flight
+// work but defer the memory write until every cover has loaded.
+export type RecommendationRow = {
+  data: Manga[];
+  coverResult: (id: string, loaded: boolean) => void;
+};
+
+export async function fetchRecommendations(url: string): Promise<RecommendationRow> {
+  const generation = cacheGeneration;
+  const response = await fetchJsonCached<{ data?: Manga[] }>(url, 0);
+  const data = response?.data ?? [];
+  const eligible = data.length > 0 && data.every(
+    (item) => item.id.startsWith("al:") && item.coverUrl?.startsWith("https://"),
+  );
+  const remaining = new Set(data.map((item) => item.id));
+  const expires = Date.now() + 120_000;
+  let failed = false;
+  function coverResult(id: string, loaded: boolean) {
+    if (!eligible || failed || generation !== cacheGeneration) return;
+    const current = memory.get(url);
+    if (!loaded) {
+      failed = true;
+      if (current?.data === response) memory.delete(url);
+      return;
+    }
+    if (!remaining.delete(id) || remaining.size || current?.data === response) return;
+    if (expires > Date.now() && (!current || current.expires <= Date.now())) {
+      remember(url, response, expires);
+    }
+  }
+  return { data, coverResult };
 }

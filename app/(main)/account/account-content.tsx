@@ -374,7 +374,7 @@ export default function AccountContent() {
           </div>
 
           <div className="relative mt-4 flex flex-col gap-5 px-1 sm:flex-row sm:items-end sm:justify-between sm:px-6">
-            <div className="flex min-w-0 items-start gap-4 sm:gap-5">
+            <div className="-ml-1 flex min-w-0 items-start gap-4 sm:-ml-6 sm:gap-5">
               <span className="-mt-14 flex h-24 w-24 shrink-0 sm:-mt-16 items-center justify-center overflow-hidden rounded-3xl bg-zinc-900 text-2xl font-bold text-zinc-200 shadow-2xl shadow-black/60 ring-4 ring-[#09090b] sm:h-28 sm:w-28">
                 {avatar?.url ? (
                   <Image

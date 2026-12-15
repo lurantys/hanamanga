@@ -1514,6 +1514,7 @@ export function Reader({
 
   return (
     <div className="min-h-screen overflow-x-clip bg-zinc-950 pb-24">
+      <div aria-hidden className="reader-status-edge" />
       {preloadUrls.map((url) => (
         <link key={url} rel="preload" as="image" referrerPolicy="no-referrer" href={url} />
       ))}

@@ -65,6 +65,21 @@ h3 {
   }
 }
 
+/* WebKit samples fixed edges taller than 10px for the status bar color.
+   Clipping to empty text keeps the artwork visible under the icons. */
+@supports (-webkit-touch-callout: none) and (-webkit-background-clip: text) {
+  .reader-status-edge {
+    position: fixed;
+    inset: 0 0 auto;
+    height: 11px;
+    z-index: 121;
+    pointer-events: none;
+    background-color: var(--background);
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+}
+
 @utility scrollbar-hide {
   -ms-overflow-style: none;
   scrollbar-width: none;

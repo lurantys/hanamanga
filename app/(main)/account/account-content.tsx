@@ -157,21 +157,19 @@ function SyncIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
   );
 }
 
-// Extend the solid backgrounds on wide screens so the figures stay in frame.
 const banners = [
-  { src: "/images/account-blossoms.png", fit: "object-cover object-[85%_36%]" },
-  { src: "/images/account-runners.png", fit: "bg-white object-contain object-right" },
-  { src: "/images/account-hands.png", fit: "object-cover" },
-  { src: "/images/account-portrait.png", fit: "bg-black object-contain object-right" },
-  { src: "/images/account-duo.png", fit: "bg-black object-contain object-right" },
-  { src: "/images/account-traveler.png", fit: "bg-black object-contain object-right" },
-  { src: "/images/account-railing.png", fit: "object-cover object-[center_35%]" },
-  { src: "/images/account-train.png", fit: "object-cover object-[center_12%]" },
+  { src: "/images/account-glance.png", position: "object-right" },
+  { src: "/images/account-fingers.png", position: "object-right" },
+  { src: "/images/account-embrace.png", position: "object-right" },
+  { src: "/images/account-stroll.png", position: "object-center" },
+  { src: "/images/account-teammates.png", position: "object-right" },
+  { src: "/images/account-seated.png", position: "object-right" },
+  { src: "/images/account-childhood.png", position: "object-center" },
 ];
 
 function AccountBanner() {
   const [banner] = useState(() => banners[Math.floor(Math.random() * banners.length)]);
-  return <Image src={banner.src} alt="" fill unoptimized className={banner.fit} />;
+  return <Image src={banner.src} alt="" fill unoptimized className={`bg-white object-contain ${banner.position}`} />;
 }
 
 const subscribe = () => () => {};

@@ -101,7 +101,10 @@ export async function GET(request: Request) {
         data.push({ ...blob, id: row.manga_id });
       }
     }
-    const cacheControl = missingAl.length
+    // A provider outage can leave otherwise valid hero metadata without art.
+    const incompleteBanners = withBanners &&
+      (data.length < new Set(ids).size || data.some((manga) => !manga.bannerUrl));
+    const cacheControl = missingAl.length || incompleteBanners
       ? "private, no-store"
       : "public, max-age=300, s-maxage=300, stale-while-revalidate=600";
     return NextResponse.json(

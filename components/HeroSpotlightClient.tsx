@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   subscribeContinueHero,
   subscribeProgress,
@@ -36,15 +36,6 @@ type HeroState = {
   scrollFraction?: number;
 };
 
-// Snapshots saved by the reader carry title/cover only (bannerUrl: null,
-// no description). A hero showing one must be upgraded in the background —
-// same manga id, so the upgrade never remounts and never flashes identity.
-function hasHeroMetadata(manga: Manga): boolean {
-  return Boolean(
-    manga.bannerUrl || manga.description || (manga.rating ?? 0) > 0,
-  );
-}
-
 async function fetchEnrichedManga(
   mangaId: string,
   signal: AbortSignal,
@@ -52,7 +43,7 @@ async function fetchEnrichedManga(
   try {
     const res = await fetch(
       `/api/manga?ids=${encodeURIComponent(mangaId)}&banners=1`,
-      { signal },
+      { signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]), cache: "no-cache" },
     );
     if (!res.ok) return null;
     return (
@@ -71,15 +62,16 @@ export function HeroSpotlightClient({ initial }: HeroSpotlightClientProps) {
   // Sync mirror of the displayed hero so event-driven apply() can compare
   // identities without waiting for a render.
   const heroRef = useRef<HeroState | null>(null);
-  const enrichSeq = useRef(0);
-  const enrichAbort = useRef<AbortController | null>(null);
+  const [trending, setTrending] = useState<Manga | null>(null);
 
   const commit = (next: HeroState | null) => {
     heroRef.current = next;
     setHero(next);
   };
 
-  const displayHero = hero?.manga ?? initial;
+  const displayHero = hero?.manga ?? (
+    trending?.id === initial.id && !initial.bannerUrl ? trending : initial
+  );
   const isContinue = hero?.isContinue ?? false;
   const chapterId = hero?.chapterId;
   const chapterLabel = hero?.chapterLabel;
@@ -136,66 +128,6 @@ export function HeroSpotlightClient({ initial }: HeroSpotlightClientProps) {
       };
     }
 
-    // Upgrade a committed placeholder with full banner + description.
-    // The correct-manga placeholder is already on screen (committed
-    // synchronously in apply()), so this same-id upgrade never remounts
-    // and never flashes a different manga.
-    async function enrichContinue(entry: ProgressEntry): Promise<void> {
-      const seq = ++enrichSeq.current;
-      enrichAbort.current?.abort();
-      const controller = new AbortController();
-      enrichAbort.current = controller;
-      const manga = await fetchEnrichedManga(entry.mangaId, controller.signal);
-      if (!active || enrichSeq.current !== seq) return;
-      // Re-verify: auth switches / realtime pulls may have moved on.
-      const desired = latestContinue();
-      if (!desired || desired.mangaId !== entry.mangaId) return;
-      if (manga) {
-        commit({
-          manga,
-          isContinue: true,
-          chapterId: desired.chapterId,
-          chapterLabel: desired.chapterLabel,
-          chapterNumber: desired.chapterNumber,
-          mangaFraction: desired.mangaFraction,
-          scrollFraction: desired.scrollFraction,
-        });
-        saveContinueHero({
-          manga,
-          chapterId: desired.chapterId,
-          chapterLabel: desired.chapterLabel,
-          chapterNumber: desired.chapterNumber,
-          scrollFraction: desired.scrollFraction,
-          mangaFraction: desired.mangaFraction,
-          updatedAt: desired.updatedAt,
-        });
-      } else {
-        commit(placeholderFor(desired));
-      }
-    }
-
-    // Same upgrade for library heroes: stored library manga often lack
-    // banners, so fetch full metadata and swap same-id in place.
-    async function enrichLibrary(mangaId: string): Promise<void> {
-      const seq = ++enrichSeq.current;
-      enrichAbort.current?.abort();
-      const controller = new AbortController();
-      enrichAbort.current = controller;
-      const manga = await fetchEnrichedManga(mangaId, controller.signal);
-      if (!active || enrichSeq.current !== seq) return;
-      const latest = getLibraryList(1)[0];
-      if (!latest || latest.manga.id !== mangaId) return;
-      const current = heroRef.current;
-      if (!current || current.isContinue || current.manga.id !== mangaId) {
-        return;
-      }
-      // Only swap when the fetch actually brought metadata; otherwise keep
-      // the stored manga instead of churning renders on a lateral move.
-      if (manga && hasHeroMetadata(manga)) {
-        commit({ manga, isContinue: false });
-      }
-    }
-
     function apply() {
       if (!active) return;
       const current = heroRef.current;
@@ -203,6 +135,12 @@ export function HeroSpotlightClient({ initial }: HeroSpotlightClientProps) {
       if (continueEntry) {
         // Same manga: progress-only update in place, never swap content.
         if (current?.isContinue && current.manga.id === continueEntry.mangaId) {
+          const saved = !current.manga.bannerUrl && snapshotFor(continueEntry);
+          if (saved && saved.manga.bannerUrl) {
+            commit(saved);
+            setReady(true);
+            return;
+          }
           if (
             current.chapterId !== continueEntry.chapterId ||
             current.chapterLabel !== continueEntry.chapterLabel ||
@@ -218,26 +156,14 @@ export function HeroSpotlightClient({ initial }: HeroSpotlightClientProps) {
             });
           }
           setReady(true);
-          // Self-heal: a previous enrich may have failed while the hero was
-          // already showing this manga without metadata — retry in place.
-          if (!hasHeroMetadata(current.manga)) {
-            void enrichContinue(continueEntry);
-          }
           return;
         }
         // Identity change with a full-metadata snapshot: single swap,
         // revealed together with `ready` so no wrong hero is ever visible.
         const snap = snapshotFor(continueEntry);
         if (snap) {
-          enrichSeq.current += 1;
           commit(snap);
           setReady(true);
-          // Reader-saved snapshots carry no banner/description: upgrade the
-          // same manga in the background (no remount, no identity flash)
-          // and persist it so the next load shows the banner instantly.
-          if (!hasHeroMetadata(snap.manga)) {
-            void enrichContinue(continueEntry);
-          }
           return;
         }
         // No snapshot (e.g. progress saved without a hero save): commit the
@@ -247,11 +173,9 @@ export function HeroSpotlightClient({ initial }: HeroSpotlightClientProps) {
         // never remounts (keyed by manga id), so no second swap is visible.
         commit(placeholderFor(continueEntry));
         setReady(true);
-        void enrichContinue(continueEntry);
         return;
       }
 
-      enrichSeq.current += 1;
       const libraryEntry = getLibraryList(1)[0];
       if (libraryEntry) {
         if (
@@ -260,16 +184,10 @@ export function HeroSpotlightClient({ initial }: HeroSpotlightClientProps) {
           current.manga.id === libraryEntry.manga.id
         ) {
           setReady(true);
-          if (!hasHeroMetadata(current.manga)) {
-            void enrichLibrary(current.manga.id);
-          }
           return;
         }
         commit({ manga: libraryEntry.manga, isContinue: false });
         setReady(true);
-        if (!hasHeroMetadata(libraryEntry.manga)) {
-          void enrichLibrary(libraryEntry.manga.id);
-        }
         return;
       }
 
@@ -287,11 +205,69 @@ export function HeroSpotlightClient({ initial }: HeroSpotlightClientProps) {
     ];
     return () => {
       active = false;
-      enrichSeq.current += 1;
-      enrichAbort.current?.abort();
       unsubscribe.forEach((dispose) => dispose());
     };
   }, [dataReady]);
+
+  // Progress and snapshot notifications must not restart an in-flight lookup.
+  const mangaId = displayHero.id;
+  const isTrending = hero === null;
+  useEffect(() => {
+    if (!ready || !dataReady || bannerSrc) return;
+    const controller = new AbortController();
+    let retry: ReturnType<typeof setTimeout> | undefined;
+
+    async function load(attempt: number) {
+      const manga = await fetchEnrichedManga(mangaId, controller.signal);
+      if (controller.signal.aborted) return;
+      const current = heroRef.current;
+      if (isTrending !== (current === null)) return;
+      if (current && (
+        current.manga.id !== mangaId ||
+        current.isContinue !== isContinue ||
+        current.manga.bannerUrl
+      )) return;
+
+      if (manga?.id === mangaId) {
+        if (current) {
+          const merged = {
+            ...current.manga,
+            ...manga,
+            description: manga.description || current.manga.description,
+            rating: manga.rating ?? current.manga.rating,
+            coverUrl: manga.coverUrl || current.manga.coverUrl,
+          };
+          if (current.isContinue) {
+            const entry = getContinueList().find(e => !getFinishedSnapshot()[e.mangaId]);
+            if (entry?.mangaId !== mangaId) return;
+            commit({ ...current, manga: merged });
+            saveContinueHero({
+              manga: merged,
+              chapterId: entry.chapterId,
+              chapterLabel: entry.chapterLabel,
+              chapterNumber: entry.chapterNumber,
+              scrollFraction: entry.scrollFraction,
+              mangaFraction: entry.mangaFraction,
+              updatedAt: entry.updatedAt,
+            });
+          } else {
+            commit({ ...current, manga: merged });
+          }
+        } else if (manga.bannerUrl) {
+          setTrending(manga);
+        }
+        if (manga.bannerUrl) return;
+      }
+      // A partial response can also mean AniList was temporarily unavailable.
+      if (attempt === 0) retry = setTimeout(() => void load(1), 10_000);
+    }
+
+    void load(0);
+    return () => {
+      controller.abort();
+      clearTimeout(retry);
+    };
+  }, [ready, dataReady, mangaId, bannerSrc, isContinue, isTrending]);
 
   const rating = displayHero.rating ?? 0;
   const match = rating.toFixed(1);

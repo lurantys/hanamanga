@@ -308,18 +308,6 @@ export function HeroSpotlightClient({ initial }: HeroSpotlightClientProps) {
           ) : (
             <div className="absolute inset-0" style={{ background: HERO_FALLBACK_GRADIENT }} />
           )}
-          {coverSrc && bannerSrc && (
-            <div className="absolute inset-0 opacity-20">
-              <Image
-                src={coverSrc}
-                alt=""
-                fill
-                sizes="100vw"
-                referrerPolicy="no-referrer"
-                className="object-cover scale-[1.4] blur-[50px]"
-              />
-            </div>
-          )}
           <div aria-hidden className="absolute inset-0 bg-zinc-950/55" />
           <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/75 to-zinc-950/10" />
           <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-zinc-950/40 via-transparent to-transparent" />

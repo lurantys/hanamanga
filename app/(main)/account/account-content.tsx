@@ -157,7 +157,29 @@ function SyncIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
   );
 }
 
+// Extend the solid backgrounds on wide screens so the figures stay in frame.
+const banners = [
+  { src: "/images/account-blossoms.png", fit: "object-cover object-[85%_36%]" },
+  { src: "/images/account-runners.png", fit: "bg-white object-contain object-right" },
+  { src: "/images/account-hands.png", fit: "object-cover" },
+  { src: "/images/account-portrait.png", fit: "bg-black object-contain object-right" },
+  { src: "/images/account-duo.png", fit: "bg-black object-contain object-right" },
+  { src: "/images/account-traveler.png", fit: "bg-black object-contain object-right" },
+  { src: "/images/account-railing.png", fit: "object-cover object-[center_35%]" },
+  { src: "/images/account-train.png", fit: "object-cover object-[center_12%]" },
+];
+
+function AccountBanner() {
+  const [banner] = useState(() => banners[Math.floor(Math.random() * banners.length)]);
+  return <Image src={banner.src} alt="" fill unoptimized className={banner.fit} />;
+}
+
+const subscribe = () => () => {};
+const clientSnapshot = () => true;
+const serverSnapshot = () => false;
+
 export default function AccountContent() {
+  const hydrated = useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot);
   const auth = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -348,13 +370,7 @@ export default function AccountContent() {
             aria-hidden
             className="relative h-36 overflow-hidden rounded-3xl bg-zinc-900 sm:h-44"
           >
-            <Image
-              src="/images/account-blossoms.png"
-              alt=""
-              fill
-              unoptimized
-              className="object-cover object-[85%_36%]"
-            />
+            {hydrated && <AccountBanner />}
           </div>
 
           <div className="relative mt-4 flex flex-col gap-5 px-1 sm:flex-row sm:items-end sm:justify-between sm:px-6">

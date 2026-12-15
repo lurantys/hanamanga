@@ -348,22 +348,18 @@ export default function AccountContent() {
             aria-hidden
             className="relative h-36 overflow-hidden rounded-3xl bg-zinc-900 sm:h-44"
           >
-            {avatar?.url && (
-              <Image
-                src={avatar.url}
-                alt=""
-                fill
-                sizes="1024px"
-                className="scale-125 object-cover opacity-45 blur-3xl saturate-150"
-              />
-            )}
-            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(239,68,68,0.22),transparent_60%)]" />
-            <div className="absolute inset-0 bg-gradient-to-b from-transparent via-[#09090b]/25 to-[#09090b]" />
+            <Image
+              src="/images/account-blossoms.png"
+              alt=""
+              fill
+              unoptimized
+              className="object-cover object-[85%_36%]"
+            />
           </div>
 
-          <div className="relative -mt-14 flex flex-col gap-5 px-1 sm:-mt-16 sm:flex-row sm:items-end sm:justify-between sm:px-6">
-            <div className="flex min-w-0 items-end gap-4 sm:gap-5">
-              <span className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-3xl bg-zinc-900 text-2xl font-bold text-zinc-200 shadow-2xl shadow-black/60 ring-4 ring-[#09090b] sm:h-28 sm:w-28">
+          <div className="relative mt-4 flex flex-col gap-5 px-1 sm:flex-row sm:items-end sm:justify-between sm:px-6">
+            <div className="flex min-w-0 items-start gap-4 sm:gap-5">
+              <span className="-mt-14 flex h-24 w-24 shrink-0 sm:-mt-16 items-center justify-center overflow-hidden rounded-3xl bg-zinc-900 text-2xl font-bold text-zinc-200 shadow-2xl shadow-black/60 ring-4 ring-[#09090b] sm:h-28 sm:w-28">
                 {avatar?.url ? (
                   <Image
                     src={avatar.url}

@@ -42,6 +42,7 @@ import {
 } from "@/lib/eta";
 import type { ReaderProps } from "@/lib/reader-data";
 import { useDialogFocus } from "@/lib/use-dialog-focus";
+import { pageLoadOrder } from "@/lib/page-load-order";
 import { isPageImageReady, warmPageImage } from "@/lib/page-image-cache";
 import { focusRing, popoverSurface } from "@/lib/ui";
 import {
@@ -225,8 +226,6 @@ function SectionLabel({ children }: { children: string }) {
 const ATSU_BROKEN_KEY = "hana:atsu-images-broken";
 /** Webtoon page downloads allowed at once (the first two ship in the HTML). */
 const WEBTOON_IN_FLIGHT = 3;
-/** How far past the page being read the webtoon queue may run. */
-const WEBTOON_PAGES_AHEAD = 8;
 /**
  * `router.prefetch` option for a full (not loading-boundary) prefetch. Next
  * types `kind` as its internal PrefetchKind enum, whose FULL value is "full".
@@ -234,8 +233,6 @@ const WEBTOON_PAGES_AHEAD = 8;
 const FULL_PREFETCH = { kind: "full" } as unknown as Parameters<
   ReturnType<typeof useRouter>["prefetch"]
 >[1];
-/** Paged-mode pages decoded ahead of the current spread. */
-const PAGED_PAGES_AHEAD = 4;
 const ATSU_BROKEN_TTL_MS = 10 * 60 * 1000;
 
 function ReaderImage({
@@ -1023,7 +1020,7 @@ export function Reader({
 
   // Webtoon pages load in reading order through a small queue: at most
   // WEBTOON_IN_FLIGHT downloads at once, refilled nearest-first as each page
-  // settles, up to WEBTOON_PAGES_AHEAD pages past the one being read. Native
+  // settles, up to four pages in either direction. Native
   // lazy loading started every page within ~1250px at once, so on a phone
   // connection the page in view shared bandwidth with four or five others and
   // sat on its skeleton. Requested pages stay requested (no reload on scroll
@@ -1034,10 +1031,7 @@ export function Reader({
     setSettledPages((prev) => (prev.has(index) ? prev : new Set(prev).add(index)));
   }, []);
   if (mode === "webtoon" && pages.length > 0) {
-    const last = pages.length - 1;
-    const wanted: number[] = [];
-    for (let i = currentPage; i <= Math.min(last, currentPage + WEBTOON_PAGES_AHEAD); i++) wanted.push(i);
-    if (currentPage > 0) wanted.push(currentPage - 1);
+    const wanted = pageLoadOrder(currentPage, pages.length);
     let inFlight = 0;
     for (const index of requestedPages) if (!settledPages.has(index)) inFlight++;
     // Until the first page lands, only the two on screen download, so the
@@ -1343,23 +1337,19 @@ export function Reader({
     controlsTimerRef.current = window.setTimeout(() => setControls(false), 3500);
   }, [isMobile, settingsOpen, open, advanceCount, setControls]);
 
-  // Paged modes: download and decode the next spreads (and the previous
-  // page, for going back) so a turn shows the page in the same frame.
+  // Decode nearby pages for turns in either direction.
   useEffect(() => {
     if (mode === "webtoon" || pages.length === 0) return;
     let cancelled = false;
     // The spread on screen comes first (this shares the <img>'s request), so
     // warming never competes with the page being read; then one page at a
     // time, nearest first, so the next page never shares bandwidth either.
-    const order = [
-      ...Array.from({ length: pageStep }, (_, i) => pagedIndex + i),
-      ...Array.from({ length: PAGED_PAGES_AHEAD * pageStep }, (_, i) => pagedIndex + pageStep + i),
-      pagedIndex - 1,
-    ].filter((index) => index >= 0 && index < pages.length);
+    const order = pageLoadOrder(pagedIndex, pages.length, pageStep);
     (async () => {
       for (const index of order) {
         if (cancelled) return;
-        await warmPageImage(pages[index].image, index < pagedIndex + pageStep * 2 ? "high" : "low");
+        const nearby = index >= pagedIndex - pageStep && index < pagedIndex + pageStep * 2;
+        await warmPageImage(pages[index].image, nearby ? "high" : "low");
       }
     })();
     return () => {

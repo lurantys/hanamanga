@@ -16,6 +16,11 @@ function load(file, mocks) {
   }).outputText, filename);
   return mod.exports;
 }
+const { pageLoadOrder } = load('lib/page-load-order.ts', {});
+assert.deepEqual(pageLoadOrder(6, 15), [6, 7, 5, 8, 4, 9, 3, 10, 2]);
+assert.deepEqual(pageLoadOrder(6, 15, 2), [6, 7, 8, 5, 9, 4, 10, 3, 11, 2]);
+assert.deepEqual(pageLoadOrder(0, 15), [0, 1, 2, 3, 4]);
+assert.deepEqual(pageLoadOrder(14, 15, 2), [14, 13, 12, 11, 10]);
 const cache = { unstable_cache: (fn) => fn };
 const stableCacheMock = { stableCache: (fn) => fn };
 const chapter = { id: 'native-1', label: 'Chapter 1', number: 1, url: 'https://provider/chapter-1' };

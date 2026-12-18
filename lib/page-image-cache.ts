@@ -12,7 +12,7 @@
 
 // Decoded bitmaps are large (a 1066x1600 page is ~7 MB), so keep only a small
 // window: the pages around the reader's position plus the next chapter's first.
-const MAX_DECODED = 10;
+const MAX_DECODED = 12; // Two visible, four on each side, two from the next chapter.
 const decoded = new Map<string, HTMLImageElement>();
 const pending = new Map<string, Promise<boolean>>();
 

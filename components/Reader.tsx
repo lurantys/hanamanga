@@ -224,6 +224,7 @@ function SectionLabel({ children }: { children: string }) {
 }
 
 const ATSU_BROKEN_KEY = "hana:atsu-images-broken";
+const noopSubscribe = () => () => {};
 /** Webtoon page downloads allowed at once (the first two ship in the HTML). */
 const WEBTOON_IN_FLIGHT = 3;
 /**
@@ -456,7 +457,14 @@ export function Reader({
   const settingsDialogRef = useDialogFocus<HTMLDivElement>(settingsOpen);
   const initializedChapterRef = useRef<string | null>(null);
   const lastRestoredAtRef = useRef(0);
-  const chapterInitRef = useRef(false);
+  // Settings and the mobile query read server snapshots while hydrating
+  // (webtoon, desktop). Restoring a paged position then would use the wrong
+  // spread step, so wait for the client values.
+  const hydrated = useSyncExternalStore(
+    noopSubscribe,
+    () => true,
+    () => false,
+  );
 
   const listRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -634,13 +642,72 @@ export function Reader({
     [isTwoPage],
   );
 
+  // Saves the paged position. Called only from user navigation (page turns,
+  // mode switches, opening the next chapter), never from restores, so every
+  // turn is written immediately and a restore can never swallow one.
+  const savePagedProgress = useCallback(
+    (index: number, step: number) => {
+      if (pages.length <= 0) return;
+      const lastShown = Math.min(index + step - 1, pages.length - 1);
+      const fraction = (lastShown + 1) / pages.length;
+      const chapterIndex = chapters.findIndex(
+        (chapter) => chapter.id === currentChapterId,
+      );
+      const mangaFraction =
+        chapterIndex >= 0 && chapters.length > 0
+          ? (chapterIndex + fraction) / chapters.length
+          : undefined;
+      const entry = {
+        mangaId,
+        chapterId: currentChapterId,
+        chapterLabel,
+        chapterNumber: chapterNumber ?? null,
+        mangaTitle,
+        coverUrl: mangaCoverUrl,
+        scrollFraction: fraction,
+        mangaFraction,
+        updatedAt: Date.now(),
+      };
+      lastRestoredAtRef.current = entry.updatedAt;
+      saveProgress(entry);
+      saveContinueHero({
+        manga: {
+          id: mangaId,
+          title: mangaTitle,
+          coverUrl: mangaCoverUrl,
+          bannerUrl: null,
+        },
+        chapterId: currentChapterId,
+        chapterLabel,
+        chapterNumber: chapterNumber ?? null,
+        scrollFraction: fraction,
+        mangaFraction,
+        updatedAt: entry.updatedAt,
+      });
+      if (index >= pages.length - step) {
+        markChapterRead(mangaId, currentChapterId);
+        markFinishedIfLastChapter(mangaId, currentChapterId, chapters);
+      }
+    },
+    [
+      pages.length,
+      chapters,
+      currentChapterId,
+      mangaId,
+      chapterLabel,
+      chapterNumber,
+      mangaTitle,
+      mangaCoverUrl,
+    ],
+  );
+
   useEffect(() => {
-    const saved = getProgress(mangaId);
-    lastRestoredAtRef.current = saved?.updatedAt ?? 0;
-    chapterInitRef.current = false;
+    if (!hydrated) return;
     const chapterKey = `${mangaId}:${currentChapterId}`;
     if (initializedChapterRef.current === chapterKey) return;
     initializedChapterRef.current = chapterKey;
+    const saved = getProgress(mangaId);
+    lastRestoredAtRef.current = saved?.updatedAt ?? 0;
 
     const initial =
       saved?.chapterId === currentChapterId && saved.scrollFraction && pages.length > 0
@@ -649,7 +716,30 @@ export function Reader({
     setSlideDir(null);
     setPagedIndex(initial);
     setProgress(0);
-  }, [mangaId, currentChapterId, pages.length, getPagedIndexFromFraction]);
+
+    // Moving on from the previous chapter (or starting the title) counts as
+    // reading this one: save its first spread now, so leaving before the
+    // first turn resumes here instead of on the previous chapter's last page.
+    if (mode !== "webtoon" && saved?.chapterId !== currentChapterId) {
+      const currentIndex = chapters.findIndex((c) => c.id === currentChapterId);
+      const savedIndex = saved
+        ? chapters.findIndex((c) => c.id === saved.chapterId)
+        : -1;
+      if (!saved || (currentIndex > 0 && savedIndex === currentIndex - 1)) {
+        savePagedProgress(0, pageStep);
+      }
+    }
+  }, [
+    hydrated,
+    mangaId,
+    currentChapterId,
+    pages.length,
+    getPagedIndexFromFraction,
+    mode,
+    chapters,
+    pageStep,
+    savePagedProgress,
+  ]);
 
   const displayProgress =
     isSinglePage || isTwoPage
@@ -867,64 +957,6 @@ export function Reader({
   ]);
 
   useEffect(() => {
-    if (mode === "webtoon") return;
-    if (!chapterInitRef.current) {
-      chapterInitRef.current = true;
-      return;
-    }
-    const lastShown = Math.min(pagedIndex + pageStep - 1, pages.length - 1);
-    const fraction = pages.length > 0 ? (lastShown + 1) / pages.length : 0;
-    const index = chapters.findIndex(
-      (chapter) => chapter.id === currentChapterId,
-    );
-    const mangaFraction =
-      index >= 0 && chapters.length > 0
-        ? (index + fraction) / chapters.length
-        : undefined;
-    const entry = {
-      mangaId,
-      chapterId: currentChapterId,
-      chapterLabel,
-      chapterNumber: chapterNumber ?? null,
-      mangaTitle,
-      coverUrl: mangaCoverUrl,
-      scrollFraction: fraction,
-      mangaFraction,
-      updatedAt: Date.now(),
-    };
-    saveProgress(entry);
-    saveContinueHero({
-      manga: {
-        id: mangaId,
-        title: mangaTitle,
-        coverUrl: mangaCoverUrl,
-        bannerUrl: null,
-      },
-      chapterId: currentChapterId,
-      chapterLabel,
-      chapterNumber: chapterNumber ?? null,
-      scrollFraction: fraction,
-      mangaFraction,
-      updatedAt: entry.updatedAt,
-    });
-    if (pagedIndex >= pages.length - pageStep) {
-      markChapterRead(mangaId, currentChapterId);
-      markFinishedIfLastChapter(mangaId, currentChapterId, chapters);
-    }
-  }, [
-    pagedIndex,
-    pages.length,
-    pageStep,
-    mode,
-    mangaId,
-    currentChapterId,
-    chapterLabel,
-    mangaTitle,
-    mangaCoverUrl,
-    chapters,
-  ]);
-
-  useEffect(() => {
     if (mode !== "webtoon") return;
     const saved = getProgress(mangaId);
     if (!saved || saved.chapterId !== currentChapterId || !saved.scrollFraction) {
@@ -961,7 +993,6 @@ export function Reader({
       if (saved.updatedAt <= lastRestoredAtRef.current) return;
       lastRestoredAtRef.current = saved.updatedAt;
       if (mode !== "webtoon") {
-        chapterInitRef.current = false;
         setPagedIndex(getPagedIndexFromFraction(saved.scrollFraction, pages.length));
       } else {
         const doc = document.documentElement;
@@ -1094,17 +1125,17 @@ export function Reader({
         pendingScrollTargetRef.current = pagedIndexRef.current;
       } else {
         const cp = currentPageRef.current;
-        if (target === "twopage") {
-          setPagedIndex(Math.floor(cp / 2) * 2);
-        } else {
-          setPagedIndex(cp);
+        const index = target === "twopage" ? Math.floor(cp / 2) * 2 : cp;
+        setPagedIndex(index);
+        if (getReaderSettings().mode === "webtoon") {
+          savePagedProgress(index, target === "twopage" ? 2 : 1);
         }
         pendingScrollTargetRef.current = null;
         window.scrollTo(0, 0);
       }
       updateSettings({ mode: target });
     },
-    [isMobile, updateSettings],
+    [isMobile, updateSettings, savePagedProgress],
   );
 
   const toggleUi = useCallback(() => setUiHidden((value) => !value), []);
@@ -1129,22 +1160,26 @@ export function Reader({
   const pageNext = useCallback(() => {
     if (pagedIndex < pages.length - pageStep) {
       setSlideDir(settings.direction === "rtl" ? -1 : 1);
-      setPagedIndex(Math.min(pagedIndex + pageStep, pages.length - 1));
+      const next = Math.min(pagedIndex + pageStep, pages.length - 1);
+      setPagedIndex(next);
+      savePagedProgress(next, pageStep);
       hideChrome();
     } else if (nextHrefRef.current) {
       scheduleAdvance();
     }
-  }, [pagedIndex, pages.length, pageStep, scheduleAdvance, hideChrome, settings.direction]);
+  }, [pagedIndex, pages.length, pageStep, scheduleAdvance, hideChrome, settings.direction, savePagedProgress]);
 
   const pagePrev = useCallback(() => {
     if (pagedIndex > 0) {
       setSlideDir(settings.direction === "rtl" ? 1 : -1);
-      setPagedIndex(Math.max(pagedIndex - pageStep, 0));
+      const prev = Math.max(pagedIndex - pageStep, 0);
+      setPagedIndex(prev);
+      savePagedProgress(prev, pageStep);
       hideChrome();
     } else if (prevHref) {
       router.push(prevHref);
     }
-  }, [pagedIndex, pageStep, prevHref, router, hideChrome, settings.direction]);
+  }, [pagedIndex, pageStep, prevHref, router, hideChrome, settings.direction, savePagedProgress]);
 
   const zoneNext = useCallback(() => {
     if (Date.now() - lastSwipeTimeRef.current < 450) return;

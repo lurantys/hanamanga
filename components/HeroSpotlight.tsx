@@ -5,7 +5,7 @@ import { HeroSpotlightClient } from "./HeroSpotlightClient";
 
 function HeroFallback() {
   return (
-      <section className="relative flex min-h-[calc(93vw+27.5rem+env(safe-area-inset-top))] w-full items-center justify-center overflow-hidden bg-zinc-950 md:h-[70dvh] md:min-h-[420px]">
+      <section className="relative flex hero-mobile-height w-full items-center justify-center overflow-hidden bg-zinc-950 hero-desktop-height">
       <div
         className="absolute inset-0"
         style={{

@@ -141,22 +141,117 @@ h3 {
   animation: kenburns 18s ease-out both;
 }
 
-/* Keeps hero artwork in motion without moving the foreground content. */
-@keyframes hero-pan {
-  0%,
-  100% {
-    transform: scale(1.06) translateX(-2%);
+/* Hero artwork. The sharp banner keeps its aspect ratio and fades into a
+   blurred, vertically mirrored copy that fills the rest of the hero, so the
+   colors line up at the seam at any size. */
+.hero-artwork {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  container-type: inline-size;
+}
+
+/* Narrow or portrait heroes: a full-width 4.75:1 banner would be a thin strip,
+   so give it a useful height and pan across its full width instead. */
+.hero-artwork-track {
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  min-width: 100%;
+  height: 100%;
+  transform: translateX(calc((100cqw - 100%) / 2));
+  animation: hero-pan 200s ease-in-out infinite;
+  will-change: transform;
+}
+
+.hero-artwork-sharp {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: auto;
+  max-width: none;
+  min-width: 100cqw;
+  height: calc(min(60vw, 24rem) + env(safe-area-inset-top));
+  object-fit: cover;
+  object-position: center 20%;
+  -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent);
+  mask-image: linear-gradient(to bottom, #000 60%, transparent);
+}
+
+.hero-artwork-mirror {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 100%;
+  max-width: none;
+  height: 0;
+  min-height: 0;
+  /* Tuck under the masked edge of the sharp layer. */
+  margin-top: calc(min(60vw, 24rem) * -0.45);
+  object-fit: fill;
+  transform: scale(1.04, -1.04);
+  filter: blur(28px);
+}
+
+/* Landscape screens: slightly wider than the screen, so most of the banner is
+   in view at once and the pan reveals the rest. */
+@media (min-width: 1024px) and (min-aspect-ratio: 1/1) {
+  .hero-artwork-track {
+    width: 135%;
   }
-  50% {
-    transform: scale(1.06) translateX(2%);
+
+  .hero-artwork-sharp {
+    width: 100%;
+    height: auto;
+    max-height: 100%;
+    -webkit-mask-image: linear-gradient(to bottom, #000 75%, transparent);
+    mask-image: linear-gradient(to bottom, #000 75%, transparent);
+  }
+
+  .hero-artwork-mirror {
+    margin-top: -9%;
   }
 }
 
-@media (min-width: 768px) {
-  .hero-artwork-motion {
-    animation: hero-pan 28s ease-in-out infinite;
-    will-change: transform;
+/* Percentages are the track's own width, so this reaches both edges of any
+   banner, and stays still when the banner is no wider than the screen. */
+@keyframes hero-pan {
+  0%,
+  100% {
+    transform: translateX(calc((100cqw - 100%) / 2));
   }
+  25% {
+    transform: translateX(0);
+  }
+  75% {
+    transform: translateX(calc(100cqw - 100%));
+  }
+}
+
+/* Desktop hero: tall enough that the cover and text (--hero-content, plus the
+   bottom padding) only overlap the lower part of a typical banner. */
+@utility hero-desktop-height {
+  @media (min-width: 48rem) {
+    height: 70dvh;
+    min-height: 420px;
+  }
+
+  @media (min-width: 64rem) {
+    --hero-content: 16.5rem;
+    height: max(70dvh, min(88dvh, calc(6.75rem + 16vw + var(--hero-content) + 5rem)));
+  }
+
+  @media (min-width: 96rem) {
+    --hero-content: 21rem;
+  }
+}
+
+/* Mobile hero metrics, shared with its loading skeleton to avoid a jump. */
+@utility hero-mobile-offset {
+  padding-top: calc(min(38vw, 13rem) + env(safe-area-inset-top));
+}
+
+@utility hero-mobile-height {
+  min-height: calc(min(38vw, 13rem) + min(72vw, 330px) + 22.5rem + env(safe-area-inset-top));
 }
 
 @keyframes modal-in {
@@ -301,7 +396,7 @@ h3 {
 
 @media (prefers-reduced-motion: reduce) {
   .animate-kenburns,
-  .hero-artwork-motion,
+  .hero-artwork-track,
   .animate-modal-in,
   .animate-page-in,
   .animate-hero-swap,

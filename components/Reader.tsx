@@ -628,7 +628,7 @@ export function Reader({
         const rem = length % step;
         return rem === 0 ? length - step : length - rem;
       }
-      const target = Math.max(0, pagesRead - step);
+      const target = Math.max(0, pagesRead - 1);
       return Math.floor(target / step) * step;
     },
     [isTwoPage],

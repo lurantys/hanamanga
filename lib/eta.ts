@@ -8,13 +8,13 @@ import { useSyncExternalStore } from "react";
  * ETAs are derived from it with a sane default for new readers.
  */
 
-export const ETA_STORAGE_KEY = "hana:reading-speed";
-export const ETA_EVENT = "hana:reading-speed-updated";
+const ETA_STORAGE_KEY = "hana:reading-speed";
+const ETA_EVENT = "hana:reading-speed-updated";
 
 /** Default pace for a new reader: ~15s per page (≈20 pages in 5 min). */
-export const DEFAULT_SEC_PER_PAGE = 15;
+const DEFAULT_SEC_PER_PAGE = 15;
 /** Webtoon pages are long strips — they take roughly 2x a paged page. */
-export const WEBTOON_PAGE_FACTOR = 2;
+const WEBTOON_PAGE_FACTOR = 2;
 
 const MIN_SEC_PER_PAGE = 4;
 const MAX_SEC_PER_PAGE = 120;
@@ -63,16 +63,8 @@ function subscribe(onChange: () => void): () => void {
   };
 }
 
-function getSnapshot(): SpeedSnapshot | null {
-  return readSnapshot();
-}
-
-function getServerSnapshot(): SpeedSnapshot | null {
-  return null;
-}
-
 /** Personal seconds-per-page, or the default for new readers. */
-export function getSecPerPage(): number {
+function getSecPerPage(): number {
   const snap = readSnapshot();
   if (!snap) return DEFAULT_SEC_PER_PAGE;
   const avg = snap.totalSeconds / snap.totalPages;
@@ -120,10 +112,6 @@ export function recordReadingTime(pages: number, seconds: number): void {
   window.dispatchEvent(new CustomEvent(ETA_EVENT));
 }
 
-export function invalidateEtaCache(): void {
-  cached = undefined;
-}
-
 /** Estimated seconds to read `pageCount` pages in the given mode. */
 export function estimateChapterSeconds(
   pageCount: number,
@@ -168,6 +156,3 @@ export function formatEtaLeft(totalSeconds: number): string | null {
   }
   return `~${formatEta(totalSeconds)} left`;
 }
-
-// Re-export for the subscribe hook without a circular import.
-export { getSnapshot as getEtaSnapshot, getServerSnapshot as getEtaServerSnapshot, subscribe as subscribeEta };

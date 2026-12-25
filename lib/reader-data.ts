@@ -23,22 +23,22 @@ import { parseMangaId } from "@/lib/source";
 import { fetchKatanaPages, resolveLegacyChapter } from "@/lib/mangakatana";
 import { fetchWeebPages, resolveWeebLegacyChapter } from "@/lib/weebcentral";
 
-export type ReaderPage = {
+type ReaderPage = {
   id: string;
   image: string;
   width?: number;
   height?: number;
 };
 
-export type ReaderChapter = {
+type ReaderChapter = {
   id: string;
   label: string;
   number?: number | null;
 };
 
-export type ReaderSource = "atsu" | "weebcentral" | "mangakatana" | "mangadex";
+type ReaderSource = "atsu" | "weebcentral" | "mangakatana" | "mangadex";
 
-export type ReaderOptions = {
+type ReaderOptions = {
   /** Skip Atsu, e.g. when its image proxy fails in the visitor's browser. */
   skipAtsu?: boolean;
 };

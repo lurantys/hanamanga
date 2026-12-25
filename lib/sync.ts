@@ -487,7 +487,7 @@ async function pullScanlatorPrefs(userId: string): Promise<void> {
   if (!sameJson(local, merged)) replaceScanlatorPreference(merged);
 }
 
-export async function pullAll(userId: string): Promise<void> {
+async function pullAll(userId: string): Promise<void> {
   await Promise.allSettled([
     pullLibrary(userId),
     pullProgress(userId),
@@ -572,7 +572,7 @@ async function refreshReadState(userId: string): Promise<void> {
 }
 
 /** Pull remote, merge, then upload the merged state (migrates local data up). */
-export async function syncAll(userId: string): Promise<void> {
+async function syncAll(userId: string): Promise<void> {
   await pullAll(userId);
   if (currentUserId === userId) await pushAll(userId);
 }
@@ -819,7 +819,7 @@ export function getCurrentUserId(): string | null {
   return currentUserId;
 }
 
-export async function refreshSession(): Promise<string | null> {
+async function refreshSession(): Promise<string | null> {
   if (ACCOUNT_MAINTENANCE) return null;
   const supabase = createClient();
   const {

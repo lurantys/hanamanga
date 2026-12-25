@@ -5,7 +5,7 @@ import type { Manga, MangaListResult } from "./mangadex";
 
 const API = "https://graphql.anilist.co";
 
-export type AniListSort = "popular" | "trending" | "top";
+type AniListSort = "popular" | "trending" | "top";
 
 export type AniListMedia = {
   id: number;
@@ -41,13 +41,6 @@ export type AniListMedia = {
       } | null;
     }[] | null;
   } | null;
-};
-
-export type AniListStaffMember = {
-  id: number;
-  name: string;
-  role?: string;
-  imageUrl?: string | null;
 };
 
 export type AniListCharacter = {

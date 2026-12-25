@@ -1,7 +1,7 @@
 export type ReaderMode = "webtoon" | "paged" | "twopage";
 export type ReaderDirection = "ltr" | "rtl";
-export type PageFit = "height" | "width";
-export type ImageFilter = "none" | "sepia";
+type PageFit = "height" | "width";
+type ImageFilter = "none" | "sepia";
 export type WebtoonLayout = "gapped" | "continuous";
 
 export type ReaderSettings = {
@@ -16,7 +16,7 @@ export type ReaderSettings = {
   webtoonLayout: WebtoonLayout;
 };
 
-export const READER_SETTINGS_KEY = "hana:reader-settings";
+const READER_SETTINGS_KEY = "hana:reader-settings";
 const READER_SETTINGS_UPDATED_AT_KEY = "hana:reader-settings-updated-at";
 export const READER_SETTINGS_EVENT = "hana:reader-settings-updated";
 

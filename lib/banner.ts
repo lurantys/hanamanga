@@ -25,7 +25,7 @@ async function queryAnilist(
   }
 }
 
-export type BannerSource = {
+type BannerSource = {
   title: string;
   anilistId?: string | null;
 };

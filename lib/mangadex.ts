@@ -1,9 +1,7 @@
-import { tagIdFor } from "./genres";
 import { proxiedMangadexCover } from "./cover-proxy";
 import { TtlCache } from "./ttl-cache";
 
 const API = "https://api.mangadex.org";
-export const UPLOADS = "https://uploads.mangadex.org";
 const CONTENT_RATINGS = ["safe", "suggestive"];
 
 export type Manga = {
@@ -49,7 +47,7 @@ export function chapterNumberQuery(chapter: { chapter?: string | null; number?: 
   return value != null && Number.isFinite(value) ? `?chapter=${value}` : "";
 }
 
-export type VolumeChapter = {
+type VolumeChapter = {
   id: string;
   chapter: string;
   count: number;
@@ -297,13 +295,12 @@ async function enrichWithStats(manga: Manga[]): Promise<void> {
   }
 }
 
-export type MangaListOptions = {
+type MangaListOptions = {
   limit?: number;
   offset?: number;
   title?: string;
   order?: Record<string, string>;
   includedTags?: string[];
-  includedTagsMode?: "AND" | "OR";
   availableLanguages?: string[];
   ids?: string[];
   status?: string[];
@@ -336,9 +333,6 @@ export async function fetchMangaList(
   }
   if (options.includedTags?.length) {
     params["includedTags[]"] = options.includedTags;
-    if (options.includedTagsMode === "OR") {
-      params["includedTagsMode"] = "OR";
-    }
   }
   if (options.status?.length) {
     params["status[]"] = options.status;
@@ -363,55 +357,6 @@ export async function fetchMangaList(
     offset: json.offset ?? 0,
     limit: json.limit ?? manga.length,
   };
-}
-
-function recencyDecay(updatedAt?: string): number {
-  if (!updatedAt) return 0.1;
-  const age = Date.now() - Date.parse(updatedAt);
-  if (!Number.isFinite(age) || age < 0) return 0.1;
-  const days = age / 86_400_000;
-  if (days <= 7) return 1;
-  if (days <= 30) return 0.7;
-  if (days <= 90) return 0.4;
-  if (days <= 180) return 0.2;
-  return 0.1;
-}
-
-export async function fetchTrending(limit = 18): Promise<MangaListResult> {
-  const { data } = await fetchMangaList({
-    limit: 100,
-    order: { followedCount: "desc" },
-    withStats: true,
-  });
-  const scored = data
-    .map((manga) => ({
-      manga,
-      score: (manga.follows ?? 0) * recencyDecay(manga.updatedAt),
-    }))
-    .sort((a, b) => b.score - a.score);
-  return {
-    data: scored.slice(0, limit).map(({ manga }) => manga),
-    total: Math.min(scored.length, limit),
-    offset: 0,
-    limit,
-  };
-}
-
-export async function fetchPopular(limit = 18): Promise<MangaListResult> {
-  return fetchMangaList({ limit, order: { followedCount: "desc" } });
-}
-
-export async function fetchTopRated(limit = 18): Promise<MangaListResult> {
-  return fetchMangaList({ limit, order: { rating: "desc" } });
-}
-
-export async function fetchByGenre(genre: string, limit = 18): Promise<MangaListResult> {
-  const tagId = tagIdFor(genre);
-  return fetchMangaList({
-    limit,
-    order: { followedCount: "desc" },
-    includedTags: tagId ? [tagId] : undefined,
-  });
 }
 
 function searchMatchScore(manga: Manga, needle: string): number {
@@ -564,14 +509,6 @@ export function chapterPageUrl(baseUrl: string, hash: string, file: string): str
   return `${baseUrl}/data/${hash}/${file}`;
 }
 
-export function chapterLink(chapterId: string): string {
-  return `https://mangadex.org/chapter/${chapterId}`;
-}
-
-export function mangaLink(mangaId: string): string {
-  return `https://mangadex.org/title/${mangaId}`;
-}
-
 export function statusLabel(status?: string): string {
   const labels: Record<string, string> = {
     ongoing: "Ongoing",
@@ -592,13 +529,6 @@ export function truncate(text: string | null | undefined, max = 260): string {
     .trim();
   if (cleaned.length <= max) return cleaned;
   return `${cleaned.slice(0, max).trimEnd()}…`;
-}
-
-export function formatFollows(follows?: number): string {
-  if (!follows) return "0";
-  if (follows >= 1_000_000) return `${(follows / 1_000_000).toFixed(1)}M`;
-  if (follows >= 1_000) return `${(follows / 1_000).toFixed(1)}K`;
-  return String(follows);
 }
 
 /**

@@ -1,5 +1,5 @@
 import { fetchFeed, type Chapter } from "./mangadex";
-import { normalizeTitleKey, sameTitle } from "./title";
+import { decodeEntities, matchChapter, normalizeTitleKey, sameTitle } from "./title";
 import { TtlCache } from "./ttl-cache";
 
 const BASE = "https://weebcentral.com";
@@ -32,7 +32,7 @@ function titleVariants(titles: string[]): string[] {
   return variants;
 }
 
-export class WeebCentralError extends Error {
+class WeebCentralError extends Error {
   status: number;
 
   constructor(message: string, status = 500) {
@@ -88,23 +88,13 @@ async function weebGet(
   }
 }
 
-function decodeEntities(text: string): string {
-  return text
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#0?39;/g, "'")
-    .replace(/&#x27;/gi, "'");
-}
-
 function parseSeriesUrl(href: string): { id: string; slug: string } | null {
   const match = href.match(/weebcentral\.com\/series\/([A-Za-z0-9]+)\/([^/]+)/);
   if (!match) return null;
   return { id: match[1], slug: match[2] };
 }
 
-export async function searchWeebManga(title: string): Promise<WeebManga[]> {
+async function searchWeebManga(title: string): Promise<WeebManga[]> {
   const url = `${BASE}/search/data?text=${encodeURIComponent(title.trim())}&limit=20&offset=0&display_mode=Full%20Display`;
   let html = await weebGet(url);
   if (!html.includes("line-clamp-1 link link-hover")) {
@@ -126,7 +116,7 @@ export async function searchWeebManga(title: string): Promise<WeebManga[]> {
   return results;
 }
 
-export async function findWeebManga(titles: string[]): Promise<WeebManga | null> {
+async function findWeebManga(titles: string[]): Promise<WeebManga | null> {
   const variants = titleVariants(titles);
   for (let i = 0; i < variants.length; i++) {
     if (i > 0) await sleep(LOOKUP_PACE_MS);
@@ -161,7 +151,7 @@ function weebChapterTitle(label: string, number: number | null): string | null {
   return rest ? rest : null;
 }
 
-export async function fetchWeebChapters(
+async function fetchWeebChapters(
   manga: WeebManga,
 ): Promise<WeebChapter[]> {
   // The slugged path (/series/<id>/<slug>/full-chapter-list) now 404s.
@@ -212,34 +202,6 @@ export async function fetchWeebPages(chapterUrl: string): Promise<string[]> {
   );
 }
 
-export function matchWeebChapter(
-  chapters: WeebChapter[],
-  number: string | null | undefined,
-  title: string | null | undefined,
-): WeebChapter | null {
-  if (number !== null && number !== undefined) {
-    const target = Number(number);
-    if (Number.isFinite(target)) {
-      const exact = chapters.find(
-        (chapter) =>
-          chapter.number !== null && Math.abs(chapter.number - target) < 1e-9,
-      );
-      if (exact) return exact;
-    }
-  }
-  if (title) {
-    const norm = normalizeTitleKey(title);
-    if (norm) {
-      const byTitle = chapters.find(
-        (chapter) =>
-          chapter.title && normalizeTitleKey(chapter.title) === norm,
-      );
-      if (byTitle) return byTitle;
-    }
-  }
-  return null;
-}
-
 export async function resolveWeebLegacyChapter(
   chapters: WeebChapter[],
   mangaId: string,
@@ -249,7 +211,7 @@ export async function resolveWeebLegacyChapter(
     const feed = await fetchFeed(mangaId);
     const chapter = feed.data.find((item) => item.id === chapterId);
     if (!chapter) return null;
-    return matchWeebChapter(chapters, chapter.chapter, chapter.title);
+    return matchChapter(chapters, chapter.chapter, chapter.title);
   } catch {
     return null;
   }
@@ -286,13 +248,4 @@ export function toWeebCatalogChapter(chapter: WeebChapter): Chapter {
     externalUrl: null,
     publishedAt: chapter.publishedAt ?? undefined,
   };
-}
-
-export async function fetchWeebCatalogChapters(
-  mangaTitles: string[],
-): Promise<Chapter[]> {
-  const manga = await findWeebManga(mangaTitles);
-  if (!manga) return [];
-  const chapters = await fetchWeebChapters(manga);
-  return chapters.map(toWeebCatalogChapter);
 }

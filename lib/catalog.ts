@@ -67,7 +67,7 @@ const ADULT_GENRES = new Set([
   "guro",
 ]);
 
-export function curatedAtsuGenres(genres: string[] | undefined): string[] {
+function curatedAtsuGenres(genres: string[] | undefined): string[] {
   if (!genres?.length) return [];
   const seen = new Set<string>();
   const result: string[] = [];
@@ -126,10 +126,10 @@ export function atsuToManga(atsu: AtsuLike): Manga {
 
 const EMPTY_SEARCH: MangaListResult = { data: [], total: 0, offset: 0, limit: 24 };
 
-export const CATALOG_PAGE_SIZE = 24;
-export const SEARCH_POOL_SIZE = 60;
+const CATALOG_PAGE_SIZE = 24;
+const SEARCH_POOL_SIZE = 60;
 
-export type BrowseOptions = {
+type BrowseOptions = {
   sort: SortKey;
   genres: string[];
   status?: string;
@@ -324,7 +324,7 @@ export function isNotFoundError(error: unknown): boolean {
   );
 }
 
-export async function searchCatalog(
+async function searchCatalog(
   query: string,
   limit = 24,
 ): Promise<MangaListResult> {
@@ -342,7 +342,7 @@ export async function searchCatalog(
 }
 
 /** Keep one card per work, preferring the source with the most chapters. */
-export function mergeSearchResults(
+function mergeSearchResults(
   anilist: Manga[],
   candidates: AtsuCandidate[],
   query?: string,
@@ -452,7 +452,7 @@ async function enrichAtsuBatch(data: Manga[]): Promise<void> {
   }
 }
 
-export type AuthorSearchResult = MangaListResult & {
+type AuthorSearchResult = MangaListResult & {
   /** Canonical staff name AniList matched, when it found one. */
   authorName?: string;
   /** Profile image from AniList, when available. */
@@ -466,7 +466,7 @@ export type AuthorSearchResult = MangaListResult & {
  * AniList id or title matches an AniList result, so readers land on
  * chapter-carrying records where possible.
  */
-export async function searchCatalogByAuthor(
+async function searchCatalogByAuthor(
   author: string,
   limit = 60,
 ): Promise<AuthorSearchResult> {

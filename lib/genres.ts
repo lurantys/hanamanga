@@ -1,4 +1,4 @@
-export type Genre = {
+type Genre = {
   name: string;
   tagId: string;
 };
@@ -29,8 +29,6 @@ export const GENRES: Genre[] = [
   { name: "Thriller", tagId: "07251805-a27e-4d59-b488-f0bfbec15168" },
   { name: "Wuxia", tagId: "acc803a4-c95a-4c22-86fc-eb6b582d82a2" },
 ];
-
-export const GENRE_NAMES = GENRES.map((genre) => genre.name);
 
 export function tagIdFor(name: string): string | undefined {
   return GENRES.find((genre) => genre.name === name)?.tagId;

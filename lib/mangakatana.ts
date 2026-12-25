@@ -1,5 +1,5 @@
 import { fetchFeed, type Chapter } from "./mangadex";
-import { normalizeTitleKey, sameTitle } from "./title";
+import { decodeEntities, matchChapter, sameTitle } from "./title";
 import { TtlCache } from "./ttl-cache";
 
 const BASE = "https://mangakatana.com";
@@ -9,7 +9,7 @@ const USER_AGENT =
 const CACHE_TTL = 60_000;
 const cacheStore = new TtlCache<{ expires: number; promise: Promise<unknown> }>(150);
 
-export class MangaKatanaError extends Error {
+class MangaKatanaError extends Error {
   status: number;
 
   constructor(message: string, status = 500) {
@@ -33,15 +33,6 @@ export type KatanaChapter = {
   title: string | null;
   label: string;
   publishedAt: string | null;
-};
-
-export type KatanaReader = {
-  chapterLabel: string;
-  chapterNumber: number | null;
-  chapters: { id: string; label: string }[];
-  pages: { id: string; image: string }[];
-  prevHref: string | null;
-  nextHref: string | null;
 };
 
 async function katanaGet(url: string): Promise<string> {
@@ -80,16 +71,6 @@ async function katanaGet(url: string): Promise<string> {
     cacheStore.delete(url);
     throw error;
   }
-}
-
-function decodeEntities(text: string): string {
-  return text
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#0?39;/g, "'")
-    .replace(/&#x27;/gi, "'");
 }
 
 function parseMangaUrl(href: string): { slug: string; id: number } | null {
@@ -242,34 +223,6 @@ export async function fetchKatanaPages(
   return decodeAtcq(await res.text());
 }
 
-export function matchKatanaChapter(
-  chapters: KatanaChapter[],
-  number: string | null | undefined,
-  title: string | null | undefined,
-): KatanaChapter | null {
-  if (number !== null && number !== undefined) {
-    const target = Number(number);
-    if (Number.isFinite(target)) {
-      const exact = chapters.find(
-        (chapter) =>
-          chapter.number !== null && Math.abs(chapter.number - target) < 1e-9,
-      );
-      if (exact) return exact;
-    }
-  }
-  if (title) {
-    const norm = normalizeTitleKey(title);
-    if (norm) {
-      const byTitle = chapters.find(
-        (chapter) =>
-          chapter.title && normalizeTitleKey(chapter.title) === norm,
-      );
-      if (byTitle) return byTitle;
-    }
-  }
-  return null;
-}
-
 export async function resolveLegacyChapter(
   chapters: KatanaChapter[],
   mangaId: string,
@@ -279,56 +232,10 @@ export async function resolveLegacyChapter(
     const feed = await fetchFeed(mangaId);
     const chapter = feed.data.find((item) => item.id === chapterId);
     if (!chapter) return null;
-    return matchKatanaChapter(chapters, chapter.chapter, chapter.title);
+    return matchChapter(chapters, chapter.chapter, chapter.title);
   } catch {
     return null;
   }
-}
-
-export async function fetchKatanaReader(opts: {
-  mangaTitle: string;
-  chapterId: string;
-  mangaId?: string;
-}): Promise<KatanaReader | null> {
-  const manga = await findKatanaManga(opts.mangaTitle);
-  if (!manga) return null;
-  const chapters = await fetchKatanaChapters(manga);
-  if (!chapters.length) return null;
-
-  let current =
-    chapters.find((chapter) => chapter.id === opts.chapterId) ?? null;
-  if (!current && opts.mangaId) {
-    current = await resolveLegacyChapter(chapters, opts.mangaId, opts.chapterId);
-  }
-  if (!current) return null;
-
-  const pages = await fetchKatanaPages(manga, current);
-  if (!pages.length) return null;
-
-  const index = chapters.indexOf(current);
-  const prev = index > 0 ? chapters[index - 1] : null;
-  const next = index < chapters.length - 1 ? chapters[index + 1] : null;
-
-  return {
-    chapterLabel: current.label,
-    chapterNumber: current.number,
-    chapters: chapters.map((chapter) => ({
-      id: chapter.id,
-      label: chapter.label,
-    })),
-    pages: pages.map((image) => ({ id: image, image })),
-    prevHref: prev ? `/read/${opts.mangaId}/${prev.id}` : null,
-    nextHref: next ? `/read/${opts.mangaId}/${next.id}` : null,
-  };
-}
-
-export async function fetchKatanaFirstChapter(
-  mangaTitle: string,
-): Promise<string | null> {
-  const manga = await findKatanaManga(mangaTitle);
-  if (!manga) return null;
-  const chapters = await fetchKatanaChapters(manga);
-  return chapters[0]?.id ?? null;
 }
 
 export function toCatalogChapter(chapter: KatanaChapter): Chapter {
@@ -343,13 +250,4 @@ export function toCatalogChapter(chapter: KatanaChapter): Chapter {
     externalUrl: null,
     publishedAt: chapter.publishedAt ?? undefined,
   };
-}
-
-export async function fetchKatanaCatalogChapters(
-  mangaTitle: string,
-): Promise<Chapter[]> {
-  const manga = await findKatanaManga(mangaTitle);
-  if (!manga) return [];
-  const chapters = await fetchKatanaChapters(manga);
-  return chapters.map(toCatalogChapter);
 }

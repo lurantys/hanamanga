@@ -20,7 +20,7 @@ import { invalidateReadState, READ_EVENT } from "@/lib/read-state";
 import { invalidateReaderSettings, READER_SETTINGS_EVENT } from "@/lib/reader-settings";
 import { invalidateScanlatorPreference, SCANLATOR_PREFERENCE_EVENT } from "@/lib/scanlator-preference";
 
-export function clearLocalData(): void {
+function clearLocalData(): void {
   if (typeof window === "undefined") return;
   for (let i = window.localStorage.length - 1; i >= 0; i--) {
     const key = window.localStorage.key(i);

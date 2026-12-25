@@ -55,7 +55,7 @@ export type AtsuManga = {
   isAdult?: boolean;
 };
 
-export type AtsuPage = {
+type AtsuPage = {
   id: string;
   image: string;
   number: number;
@@ -63,7 +63,7 @@ export type AtsuPage = {
   height: number;
 };
 
-export type AtsuChapterRead = {
+type AtsuChapterRead = {
   id: string;
   title: string | null;
   scanlationMangaId: string;
@@ -125,7 +125,7 @@ function atsuUrl(path: string, params: AtsuParams): string {
  */
 export const ATSU_ENABLED = process.env.HANA_ATSU === "1";
 
-export class AtsuDisabledError extends Error {
+class AtsuDisabledError extends Error {
   constructor() {
     super("Atsumaru is disabled on this deployment");
   }
@@ -357,7 +357,7 @@ function isPromoChapter(json: ReadChapterJson): boolean {
   return pages.length === 1 && pages[0].image.startsWith("/static/promo/");
 }
 
-export async function fetchAtsuChapter(
+async function fetchAtsuChapter(
   mangaId: string,
   chapterId: string,
 ): Promise<AtsuChapterRead> {
@@ -536,7 +536,7 @@ export function chaptersOfScanlator(
     .sort((a, b) => a.index - b.index);
 }
 
-export type AtsuReader = {
+type AtsuReader = {
   chapterLabel: string;
   chapterNumber: number | null;
   chapters: { id: string; label: string; number?: number | null }[];

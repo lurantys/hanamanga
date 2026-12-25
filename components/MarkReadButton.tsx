@@ -8,7 +8,7 @@ import {
 } from "@/lib/read-state";
 import { focusRing } from "@/lib/ui";
 
-export type MarkReadChapter = {
+type MarkReadChapter = {
   id: string;
   label: string;
 };

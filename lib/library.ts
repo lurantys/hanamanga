@@ -13,7 +13,7 @@ type LibraryMap = Record<string, LibraryEntry>;
 
 export type { LibraryMap };
 
-export const LIBRARY_STORAGE_KEY = "hana:library";
+const LIBRARY_STORAGE_KEY = "hana:library";
 export const LIBRARY_EVENT = "hana:library-updated";
 
 const store: StorageStore<LibraryMap> = createStorageStore<LibraryMap>(

@@ -127,20 +127,6 @@ h3 {
   .search-form { width: 16rem; }
 }
 
-@keyframes kenburns {
-  from {
-    transform: scale(1);
-  }
-  to {
-    transform: scale(1.08);
-  }
-}
-
-@utility animate-kenburns {
-  will-change: transform;
-  animation: kenburns 18s ease-out both;
-}
-
 /* Hero artwork. The sharp banner keeps its aspect ratio and fades into a
    blurred, vertically mirrored copy that fills the rest of the hero, so the
    colors line up at the seam at any size. */
@@ -269,53 +255,6 @@ h3 {
   animation: modal-in 0.18s ease-out;
 }
 
-/* Indeterminate loading bar — fill slides across the track on a loop. */
-@keyframes loading-bar-slide {
-  0% {
-    transform: translateX(-110%);
-  }
-  100% {
-    transform: translateX(320%);
-  }
-}
-
-@utility animate-loading-bar {
-  animation: loading-bar-slide 1.1s ease-in-out infinite;
-  will-change: transform;
-}
-
-/* Page-section reveal (rises from below, unlike dropdowns which drop in). */
-@keyframes page-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@utility animate-page-in {
-  animation: page-in 0.24s ease-out both;
-}
-
-/* Hero identity swap: crossfade instead of a snap-flash. Applied on
-   sections keyed by manga id, so it only replays when the hero manga
-   actually changes — same-manga progress updates never retrigger it. */
-@keyframes hero-swap {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@utility animate-hero-swap {
-  animation: hero-swap 0.35s ease-out both;
-}
-
 @keyframes sheet-fade-in {
   from {
     opacity: 0;
@@ -327,22 +266,6 @@ h3 {
 
 @utility animate-sheet-fade-in {
   animation: sheet-fade-in 0.2s ease-out both;
-}
-
-@keyframes chapter-highlight {
-  0% {
-    background-color: rgba(248, 113, 113, 0.28);
-    border-color: rgba(248, 113, 113, 0.55);
-  }
-  100% {
-    background-color: rgba(248, 113, 113, 0);
-    border-color: rgba(255, 255, 255, 0.1);
-  }
-}
-
-/* Matches the 2200ms highlight timers in the chapter lists. */
-@utility animate-chapter-highlight {
-  animation: chapter-highlight 2s ease-out both;
 }
 
 :root {
@@ -395,11 +318,8 @@ h3 {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-kenburns,
   .hero-artwork-track,
   .animate-modal-in,
-  .animate-page-in,
-  .animate-hero-swap,
   .animate-sheet-fade-in,
   .glass-in,
   .animate-page-next,
@@ -492,7 +412,7 @@ body {
   transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1), transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Thin, dark scrollbars that fit the minimal UI (web + desktop). */
+/* Thin, dark scrollbars that fit the minimal UI. */
 * {
   scrollbar-width: thin;
   scrollbar-color: rgb(63 63 70) transparent;

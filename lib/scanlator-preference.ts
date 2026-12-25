@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { createStorageStore, type StorageStore } from "./storage";
 
-export const SCANLATOR_PREFERENCE_KEY = "hana:scanlator-preference";
+const SCANLATOR_PREFERENCE_KEY = "hana:scanlator-preference";
 export const SCANLATOR_PREFERENCE_EVENT = "hana:scanlator-preference-updated";
 
 type ScanlatorMap = Record<string, string>;
@@ -14,7 +14,7 @@ const store: StorageStore<ScanlatorMap> = createStorageStore<ScanlatorMap>(
   {},
 );
 
-export function getPreferredScanlator(mangaId: string): string | null {
+function getPreferredScanlator(mangaId: string): string | null {
   return store.getSnapshot()[mangaId] ?? null;
 }
 

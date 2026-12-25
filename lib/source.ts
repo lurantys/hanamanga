@@ -1,7 +1,7 @@
-export type MangaSource = "mangadex" | "atsu" | "al";
+type MangaSource = "mangadex" | "atsu" | "al";
 
-export const ATSU_ID_PREFIX = "atsu:";
-export const ANILIST_ID_PREFIX = "al:";
+const ATSU_ID_PREFIX = "atsu:";
+const ANILIST_ID_PREFIX = "al:";
 
 export function toMangaId(source: MangaSource, ref: string): string {
   if (source === "atsu") return `${ATSU_ID_PREFIX}${ref}`;
@@ -25,10 +25,6 @@ export function parseMangaId(
     return { source: "al", ref: decoded.slice(ANILIST_ID_PREFIX.length) };
   }
   return { source: "mangadex", ref: decoded };
-}
-
-export function isMangadexId(id: string): boolean {
-  return !id.startsWith(ATSU_ID_PREFIX) && !id.startsWith(ANILIST_ID_PREFIX);
 }
 
 export function splitMangaIds(

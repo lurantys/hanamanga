@@ -14,7 +14,7 @@ export type ProgressEntry = {
   updatedAt: number;
 };
 
-export type ContinueHeroManga = {
+type ContinueHeroManga = {
   id: string;
   title: string;
   coverUrl?: string | null;
@@ -26,7 +26,7 @@ export type ContinueHeroManga = {
   follows?: number;
 };
 
-export type ContinueHeroSnapshot = {
+type ContinueHeroSnapshot = {
   manga: ContinueHeroManga;
   chapterId: string;
   chapterLabel: string;
@@ -56,7 +56,7 @@ export function progressReadHref(
 }
 
 const STORAGE_KEY = "hana:progress";
-export const CONTINUE_HERO_STORAGE_KEY = "hana:continue-hero";
+const CONTINUE_HERO_STORAGE_KEY = "hana:continue-hero";
 export const CONTINUE_HERO_EVENT = "hana:continue-hero-updated";
 export const PROGRESS_EVENT = "hana:progress-updated";
 

@@ -8,7 +8,6 @@ import {
   type Manga,
   type MangaListResult,
 } from "./mangadex";
-import { tagIdFor } from "./genres";
 import {
   chaptersOfScanlator,
   fetchAtsuChapters,
@@ -45,27 +44,6 @@ const cachedTrending = stableCache(
   { revalidate: HOME_ROWS_REVALIDATE, tags: ["home-trending"] },
 );
 
-const cachedPopular = stableCache(
-  async (limit = 18): Promise<MangaListResult> =>
-    fetchAniListList({ limit, sort: "popular" }),
-  ["home-popular-v2"],
-  { revalidate: HOME_ROWS_REVALIDATE, tags: ["home-popular"] },
-);
-
-const cachedTopRated = stableCache(
-  async (limit = 18): Promise<MangaListResult> =>
-    fetchAniListList({ limit, sort: "top" }),
-  ["home-top-rated-v2"],
-  { revalidate: HOME_ROWS_REVALIDATE, tags: ["home-top-rated"] },
-);
-
-const cachedByGenre = stableCache(
-  async (genre: string, limit = 18): Promise<MangaListResult> =>
-    fetchAniListList({ limit, genre, sort: "popular" }),
-  ["home-by-genre-v2"],
-  { revalidate: HOME_ROWS_REVALIDATE, tags: ["home-by-genre"] },
-);
-
 /**
  * Home rows are AniList-backed; when AniList is down they fall back to
  * uncached MangaDex equivalents (covers already proxied) so the home page
@@ -86,37 +64,6 @@ export const getTrending = cache(async (limit = 18) => {
     return await cachedTrending(limit);
   } catch {
     return trendingFallback(limit);
-  }
-});
-export const getPopular = cache(async (limit = 18) => {
-  try {
-    return await cachedPopular(limit);
-  } catch {
-    return fetchMangaList({
-      limit,
-      order: { followedCount: "desc" },
-      withStats: true,
-    });
-  }
-});
-export const getTopRated = cache(async (limit = 18) => {
-  try {
-    return await cachedTopRated(limit);
-  } catch {
-    return fetchMangaList({ limit, order: { rating: "desc" }, withStats: true });
-  }
-});
-export const getByGenre = cache(async (genre: string, limit = 18) => {
-  try {
-    return await cachedByGenre(genre, limit);
-  } catch {
-    const tagId = tagIdFor(genre);
-    return fetchMangaList({
-      limit,
-      order: { followedCount: "desc" },
-      includedTags: tagId ? [tagId] : undefined,
-      withStats: true,
-    });
   }
 });
 const cachedWebtoonsAl = stableCache(
@@ -179,7 +126,7 @@ export function pickHero(manga: Manga[]): Manga | null {
   return manga[Math.floor(Date.now() / HERO_ROTATION_MS) % manga.length] ?? null;
 }
 
-export type AtsuMatchData = {
+type AtsuMatchData = {
   match: AtsuMatch;
   chapters: AtsuChapter[];
 };
@@ -208,7 +155,7 @@ const cachedAtsuMatch = stableCache(
 
 export const getAtsuMatch = cache((mangaId: string) => cachedAtsuMatch(mangaId));
 
-export type KatanaLookup = {
+type KatanaLookup = {
   manga: KatanaManga | null;
   chapters: KatanaChapter[];
 };
@@ -227,7 +174,7 @@ const cachedKatanaLookup = stableCache(
 export const getKatanaLookup = cache((manga: { title: string; altTitles?: string[] }) =>
   cachedKatanaLookup(manga.title, manga.altTitles ?? []));
 
-export type WeebLookup = {
+type WeebLookup = {
   manga: WeebManga | null;
   chapters: WeebChapter[];
 };

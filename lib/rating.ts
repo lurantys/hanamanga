@@ -1,4 +1,4 @@
-export type RatingTier = "red" | "yellow" | "green" | "blue";
+type RatingTier = "red" | "yellow" | "green" | "blue";
 
 export function ratingTier(rating: number): RatingTier {
   if (rating < 5) return "red";

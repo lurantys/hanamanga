@@ -1,6 +1,6 @@
 export type ExternalLinkKey = "al" | "mal" | "kt" | "ap" | "mu";
 
-export type ExternalLink = {
+type ExternalLink = {
   key: ExternalLinkKey;
   label: string;
   href: string;

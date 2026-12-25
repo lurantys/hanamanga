@@ -7,7 +7,6 @@ type ErrorPageProps = {
   title: string;
   description: string;
   children?: ReactNode;
-  showLogo?: boolean;
   show404?: boolean;
   className?: string;
 };
@@ -17,7 +16,6 @@ export function ErrorPage({
   title,
   description,
   children,
-  showLogo = true,
   show404 = false,
   className = "",
 }: ErrorPageProps) {
@@ -34,24 +32,22 @@ export function ErrorPage({
         </span>
       ) : null}
       <div className="relative flex w-full max-w-4xl flex-col">
-        {showLogo ? (
-          <Link
-            href="/"
-            className="flex w-fit items-center gap-2"
-            aria-label="Hana home"
-          >
-            <Image
-              src="/logo-v2.png"
-              alt="Hana"
-              width={40}
-              height={40}
-              className="h-10 w-10 rounded-xl object-contain"
-            />
-            <span className="header-wordmark font-heading text-lg font-bold text-zinc-50">
-              Hana
-            </span>
-          </Link>
-        ) : null}
+        <Link
+          href="/"
+          className="flex w-fit items-center gap-2"
+          aria-label="Hana home"
+        >
+          <Image
+            src="/logo-v2.png"
+            alt="Hana"
+            width={40}
+            height={40}
+            className="h-10 w-10 rounded-xl object-contain"
+          />
+          <span className="header-wordmark font-heading text-lg font-bold text-zinc-50">
+            Hana
+          </span>
+        </Link>
         <div className="mt-14 flex flex-col items-center gap-12 md:flex-row md:items-center md:gap-20">
           <Image
             src="/nezukoloading.gif"

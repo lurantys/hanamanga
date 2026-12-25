@@ -11,9 +11,9 @@ import { fetchCatalogManga } from "@/lib/catalog";
 import { normalizeTitleKey, titleHits } from "@/lib/title";
 import { parseMangaId } from "@/lib/source";
 
-export type ProviderName = "anilist" | "mal";
+type ProviderName = "anilist" | "mal";
 
-export type ProviderState = Record<
+type ProviderState = Record<
   string,
   {
     status?: string;
@@ -25,7 +25,7 @@ export type ProviderState = Record<
   } | undefined
 >;
 
-export type ProviderSyncResult = {
+type ProviderSyncResult = {
   provider: ProviderName;
   additions: number;
   progressUpdates: number;

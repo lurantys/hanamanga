@@ -3,7 +3,7 @@ import { createStorageStore, type StorageStore } from "./storage";
 import { setLibraryStatus } from "./library";
 import { getProgress } from "./progress";
 
-export const READ_STORAGE_KEY = "hana:read-chapters";
+const READ_STORAGE_KEY = "hana:read-chapters";
 export const READ_EVENT = "hana:read-chapters-updated";
 
 type ReadMap = Record<string, Record<string, number>>;
@@ -28,25 +28,11 @@ export function markChapterRead(mangaId: string, chapterId: string): void {
   store.setSnapshot({ ...map, [mangaId]: { ...manga, [chapterId]: Date.now() } });
 }
 
-export function markChapterUnread(mangaId: string, chapterId: string): void {
-  const map = store.getSnapshot();
-  const manga = map[mangaId];
-  if (!manga?.[chapterId]) return;
-  const next = { ...manga };
-  delete next[chapterId];
-  setCache.delete(mangaId);
-  store.setSnapshot({ ...map, [mangaId]: next });
-}
-
-export function isChapterRead(mangaId: string, chapterId: string): boolean {
-  return Boolean(store.getSnapshot()[mangaId]?.[chapterId]);
-}
-
-export function getReadChapters(mangaId: string): Record<string, number> {
+function getReadChapters(mangaId: string): Record<string, number> {
   return store.getSnapshot()[mangaId] ?? {};
 }
 
-export function getReadChaptersSet(mangaId: string): ReadonlySet<string> {
+function getReadChaptersSet(mangaId: string): ReadonlySet<string> {
   const existing = setCache.get(mangaId);
   if (existing) return existing;
   const set = new Set(Object.keys(getReadChapters(mangaId)));
@@ -82,15 +68,6 @@ export function markAllRead(mangaId: string, chapterIds: string[]): void {
   store.setSnapshot({ ...map, [mangaId]: next });
 }
 
-export function removeReadManga(mangaId: string): void {
-  const map = store.getSnapshot();
-  if (!map[mangaId]) return;
-  const next = { ...map };
-  delete next[mangaId];
-  setCache.delete(mangaId);
-  store.setSnapshot(next);
-}
-
 export function subscribeReadState(onChange: () => void): () => void {
   return store.subscribe(onChange);
 }
@@ -114,8 +91,8 @@ export function useReadChapters(mangaId: string): ReadonlySet<string> {
   );
 }
 
-export const FINISHED_STORAGE_KEY = "hana:finished-manga";
-export const FINISHED_EVENT = "hana:finished-manga-updated";
+const FINISHED_STORAGE_KEY = "hana:finished-manga";
+const FINISHED_EVENT = "hana:finished-manga-updated";
 
 type FinishedMap = Record<string, number>;
 
@@ -141,7 +118,7 @@ export function markMangaUnread(mangaId: string): void {
   setLibraryStatus(mangaId, getProgress(mangaId) ? "reading" : "to_read");
 }
 
-export function isMangaRead(mangaId: string): boolean {
+function isMangaRead(mangaId: string): boolean {
   return Boolean(finishedStore.getSnapshot()[mangaId]);
 }
 

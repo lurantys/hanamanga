@@ -8,7 +8,7 @@ import { chipButton, focusRing } from "@/lib/ui";
 import { markAllRead, markMangaRead, useMangaRead, useReadChapters } from "@/lib/read-state";
 import { clearProgress, getProgress, saveProgress } from "@/lib/progress";
 import { estimateChapterSeconds, formatEta, useSecPerPage } from "@/lib/eta";
-import { chapterNumberQuery, type Chapter } from "@/lib/mangadex";
+import { chapterNumberOf, chapterNumberQuery, type Chapter } from "@/lib/mangadex";
 
 type VolumeGroup = { volume: string | null; chapters: Chapter[] };
 
@@ -49,7 +49,7 @@ export function MangaChapterList({
     () =>
       volumes
         .flatMap((volume) => volume.chapters)
-        .map((chapter) => ({ id: chapter.id, label: chapterLabel(chapter) })),
+        .map((chapter) => ({ id: chapter.id, label: chapterLabel(chapter), number: chapterNumberOf(chapter) })),
     [volumes],
   );
 
@@ -102,6 +102,7 @@ export function MangaChapterList({
         mangaId,
         chapterId: finalChapter.id,
         chapterLabel: finalChapter.label,
+        chapterNumber: finalChapter.number,
         mangaTitle,
         coverUrl,
         scrollFraction: 1,

@@ -36,6 +36,24 @@ type ContinueHeroSnapshot = {
   updatedAt: number;
 };
 
+function numberFromLabel(label: string): number | null {
+  const match = label.match(/(?:chapter|ch\.?)\s*(\d+(?:\.\d+)?)/i)
+    ?? label.match(/^(\d+(?:\.\d+)?)\b/);
+  return match ? Number(match[1]) : null;
+}
+
+/**
+ * Label to store in the account. Synced rows have no chapter number column, so
+ * a title-only label such as "Day 2" gets its number added ("Chapter 2: Day 2")
+ * for progressReadHref to read back on any device.
+ */
+export function syncedChapterLabel(entry: { chapterLabel: string; chapterNumber?: number | null }): string {
+  const { chapterLabel, chapterNumber } = entry;
+  if (chapterNumber == null || numberFromLabel(chapterLabel) === chapterNumber) return chapterLabel;
+  const prefix = `Chapter ${chapterNumber}`;
+  return !chapterLabel || chapterLabel === "Chapter" ? prefix : `${prefix}: ${chapterLabel}`;
+}
+
 /**
  * Reader link for saved progress. Includes `?chapter=N` so a chapter ID from
  * a provider that is no longer available (e.g. Atsu) still resolves by number.
@@ -45,12 +63,7 @@ export function progressReadHref(
   mangaId: string,
   entry: { chapterId: string; chapterLabel?: string; chapterNumber?: number | null },
 ): string {
-  let number = entry.chapterNumber;
-  if (number == null && entry.chapterLabel) {
-    const match = entry.chapterLabel.match(/(?:chapter|ch\.?)\s*(\d+(?:\.\d+)?)/i)
-      ?? entry.chapterLabel.match(/^(\d+(?:\.\d+)?)\b/);
-    number = match ? Number(match[1]) : null;
-  }
+  const number = entry.chapterNumber ?? numberFromLabel(entry.chapterLabel ?? "");
   const base = `/read/${mangaId}/${encodeURIComponent(entry.chapterId)}`;
   return number != null && Number.isFinite(number) ? `${base}?chapter=${number}` : base;
 }

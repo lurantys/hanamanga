@@ -121,6 +121,28 @@ function mdChapterNumber(chapter: Chapter): number | null {
 }
 
 /**
+ * Chapter number for a saved Atsu chapter ID, from the cached Atsu match. This
+ * must run outside cachedReaderProps: Next skips the data cache for cached
+ * functions nested in another one, so inside it a blocked Atsu means no number,
+ * and then no other provider can find the chapter.
+ */
+async function savedAtsuChapterNumber(mangaId: string, chapterId: string): Promise<number | undefined> {
+  if (KATANA_ID.test(chapterId) || MANGADEX_ID.test(chapterId)) return undefined;
+  // Route params may arrive URL-encoded, and each spelling has its own entry.
+  const { source, ref } = parseMangaId(mangaId);
+  const spellings = source === "mangadex"
+    ? [mangaId]
+    : [...new Set([mangaId, `${source}%3A${ref}`, `${source}:${ref}`])];
+  for (const id of spellings) {
+    const match = await withDeadline(getAtsuMatch(id), LOOKUP_DEADLINE_MS, "saved atsu chapter").catch(() => null);
+    const number = match?.chapters.find((chapter) => chapter.id === chapterId)?.number;
+    if (number != null) return number;
+    if (match) return undefined;
+  }
+  return undefined;
+}
+
+/**
  * Resolve everything the reader needs for a chapter, trying Atsumaru, then
  * MangaKatana, then MangaDex. Shared by the reader page and the preload route so
  * chapter navigation stays consistent across both code paths.
@@ -131,6 +153,7 @@ export async function buildReaderProps(
   chapterNumber?: number,
   options: ReaderOptions = {},
 ): Promise<ReaderProps> {
+  chapterNumber ??= await savedAtsuChapterNumber(mangaId, chapterId);
   if (options.skipAtsu) {
     try {
       return await cachedReaderProps(mangaId, chapterId, chapterNumber, true);

@@ -11,6 +11,7 @@ import { focusRing } from "@/lib/ui";
 type MarkReadChapter = {
   id: string;
   label: string;
+  number?: number | null;
 };
 
 type MarkReadButtonProps = {
@@ -52,6 +53,7 @@ export function MarkReadButton({
       mangaId,
       chapterId: resume.id,
       chapterLabel: resume.label,
+      chapterNumber: resume.number ?? null,
       mangaTitle,
       coverUrl,
       scrollFraction: nextChapter ? 0 : 1,

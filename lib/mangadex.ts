@@ -38,13 +38,18 @@ export type Chapter = {
   number?: number | null;
 };
 
+export function chapterNumberOf(chapter: { chapter?: string | null; number?: number | null }): number | null {
+  const value = chapter.number ?? (chapter.chapter?.trim() ? Number(chapter.chapter) : null);
+  return value != null && Number.isFinite(value) ? value : null;
+}
+
 /**
  * `?chapter=N` hint for a reader link, so the reader can still find the
  * chapter by number on another provider when this ID's provider fails.
  */
 export function chapterNumberQuery(chapter: { chapter?: string | null; number?: number | null }): string {
-  const value = chapter.number ?? (chapter.chapter != null && chapter.chapter.trim() !== "" ? Number(chapter.chapter) : null);
-  return value != null && Number.isFinite(value) ? `?chapter=${value}` : "";
+  const value = chapterNumberOf(chapter);
+  return value !== null ? `?chapter=${value}` : "";
 }
 
 type VolumeChapter = {

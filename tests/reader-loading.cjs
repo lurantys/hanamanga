@@ -25,8 +25,8 @@ const cache = { unstable_cache: (fn) => fn };
 const stableCacheMock = { stableCache: (fn) => fn };
 const chapter = { id: 'native-1', label: 'Chapter 1', number: 1, url: 'https://provider/chapter-1' };
 const deadline = load('lib/deadline.ts', {});
-function scenario({ weeb = true, legacy = false, atsu = false, atsuDown = false, atsuWorks = false, chapterId, hint, weebDown = false, katanaDown = false } = {}) {
-  let matches = 0, legacyRef, atsuRead;
+function scenario({ cachedAtsu = false, weeb = true, legacy = false, atsu = false, atsuDown = false, atsuWorks = false, chapterId, hint, weebDown = false, katanaDown = false } = {}) {
+  let matches = 0, atsuCalls = 0, legacyRef, atsuRead;
   const mocks = {
     'next/cache': cache,
     '@/lib/stable-cache': stableCacheMock,
@@ -55,6 +55,8 @@ function scenario({ weeb = true, legacy = false, atsu = false, atsuDown = false,
     },
     '@/lib/read': {
       getAtsuMatch: async () => {
+        // The un-nested lookup is served from the data cache; the nested one is live.
+        if (cachedAtsu && atsuCalls++ === 0) return { match: {}, chapters: [{ id: 'saved-atsu-id', number: 1 }] };
         if (atsuDown) throw new Error('provider outage');
         return atsu ? { match: { manga: { id: 'atsu-manga', scanlators: [] } }, chapters: [
           { id: 'atsu-chapter', number: 1, pageCount: 20, scanlationMangaId: 'group-a' },
@@ -162,6 +164,10 @@ function scenario({ weeb = true, legacy = false, atsu = false, atsuDown = false,
     assert.equal(moved.counts().atsuRead, 'atsu-chapter-b', 'prefer the main scanlation group');
     assert.equal(data.currentChapterId, 'atsu-chapter-b');
   }
+  const saved = scenario({ cachedAtsu: true, atsuDown: true, chapterId: 'saved-atsu-id' });
+  assert.equal((await saved.run()).currentChapterId, 'native-1',
+    'a saved Atsu link without a number must open elsewhere while Atsu is blocked');
+  assert.equal(saved.counts().matches, 0);
   const never = new Promise(() => {});
   assert.equal(await deadline.withDeadline(never, 20, 'stuck').catch((error) => error.name), 'DeadlineError',
     'a provider call that never settles must not hang the page');

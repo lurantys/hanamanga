@@ -69,6 +69,18 @@ assert.deepEqual(progress.getContinueList(), []);
 assert.equal(progress.readContinueHero(), null);
 assert.deepEqual(library.getLibraryList(), []);
 offProgress(); offHero(); offLibrary();
+// Atsu labels can be a bare title. The account has no number column, so the
+// synced label must carry the number for the link to work on any provider.
+{
+  const saved = { chapterId: 'bKcaDFt1', chapterLabel: 'Day 2', chapterNumber: 2 };
+  assert.equal(progress.syncedChapterLabel(saved), 'Chapter 2: Day 2');
+  const pulled = { chapterId: 'bKcaDFt1', chapterLabel: progress.syncedChapterLabel(saved) };
+  assert.equal(progress.progressReadHref('atsu:re441', pulled), '/read/atsu:re441/bKcaDFt1?chapter=2');
+  assert.equal(progress.syncedChapterLabel(pulled), pulled.chapterLabel, 'pulled labels must not change again');
+  assert.equal(progress.syncedChapterLabel({ chapterLabel: 'Chapter 2', chapterNumber: 2 }), 'Chapter 2');
+  assert.equal(progress.syncedChapterLabel({ chapterLabel: '3 Days', chapterNumber: 7 }), 'Chapter 7: 3 Days');
+  assert.equal(progress.syncedChapterLabel({ chapterLabel: 'Chapter', chapterNumber: 0 }), 'Chapter 0');
+}
 // Identical remote/local data used to skip every store notification during
 // account restoration, leaving subscribers stuck on the guest snapshot.
 require('../lib/supabase/client.ts').createClient = () => ({

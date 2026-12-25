@@ -13,6 +13,7 @@ import {
   clearProgress,
   PROGRESS_EVENT,
   setProgressUserId,
+  syncedChapterLabel,
   CONTINUE_HERO_EVENT,
   type ProgressEntry,
 } from "./progress";
@@ -177,7 +178,7 @@ async function pushProgress(userId: string): Promise<void> {
     user_id: userId,
     manga_id: entry.mangaId,
     chapter_id: entry.chapterId,
-    chapter_label: entry.chapterLabel,
+    chapter_label: syncedChapterLabel(entry),
     manga_title: entry.mangaTitle,
     cover_url: entry.coverUrl ?? null,
     scroll_fraction: entry.scrollFraction,

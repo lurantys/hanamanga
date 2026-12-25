@@ -100,6 +100,7 @@ export function AtsuChapterList({
       groupChapters.map((chapter) => ({
         id: chapter.id,
         label: atsuChapterLabel(chapter),
+        number: chapter.number,
       })),
     [groupChapters],
   );
@@ -218,6 +219,7 @@ export function AtsuChapterList({
                   mangaId,
                   chapterId: finalChapter.id,
                   chapterLabel: finalChapter.label,
+                  chapterNumber: finalChapter.number ?? null,
                   mangaTitle,
                   coverUrl,
                   scrollFraction: 1,

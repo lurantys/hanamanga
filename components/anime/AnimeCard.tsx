@@ -1,6 +1,6 @@
 "use client";
 
-import { changeCollection } from "@/components/collectionMotion";
+import { changeSaved } from "@/components/collectionMotion";
 
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import Image from "next/image";
@@ -167,7 +167,7 @@ export function AnimeCard({
               aria-label={saved ? `Remove ${anime.title} from library` : `Add ${anime.title} to library`}
               aria-pressed={saved}
               title={saved ? "Remove from Library" : "Add to Library"}
-              onClick={() => changeCollection(() => toggleLibrary(anime))}
+              onClick={() => changeSaved(() => toggleLibrary(anime))}
               className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-white/20 bg-zinc-800/80 text-zinc-100 transition-colors hover:bg-zinc-700"
             >
               <svg key={String(saved)} viewBox="0 0 24 24" fill={saved ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" className="action-confirm h-3.5 w-3.5" aria-hidden>

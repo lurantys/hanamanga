@@ -1,6 +1,6 @@
 "use client";
 
-import { changeCollection } from "@/components/collectionMotion";
+import { changeSaved } from "@/components/collectionMotion";
 
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import Image from "next/image";
@@ -192,7 +192,7 @@ export function MangaCard({
               aria-label={saved ? `Remove ${manga.title} from library` : `Add ${manga.title} to library`}
               aria-pressed={saved}
               title={saved ? "Remove from Library" : "Add to Library"}
-              onClick={() => changeCollection(() => {
+              onClick={() => changeSaved(() => {
                 toggleLibrary({ ...manga, genres: manga.genres ?? [], availableLanguages: [] } as Manga);
               })}
               className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-white/20 bg-zinc-800/80 text-zinc-100 transition-colors hover:bg-zinc-700"

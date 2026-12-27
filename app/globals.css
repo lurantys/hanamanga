@@ -506,6 +506,10 @@ body {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* Snapshots stack like the cards themselves: keep the enlarged card on top,
+     and let it stay hovered while they move. */
+  :root[data-collection-motion] [data-collection-item]:is(:hover, :focus-within) { z-index: 50; }
+  :root[data-collection-motion]::view-transition { pointer-events: none; }
   :root[data-collection-motion]::view-transition-group(*) {
     animation-duration: 480ms;
     animation-timing-function: var(--spring);

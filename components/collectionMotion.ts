@@ -43,3 +43,9 @@ export function changeCollection(change: () => void) {
   };
   transition.finished.then(cleanup, cleanup);
 }
+
+/** Saving from a card only moves cards on the home and library pages. */
+export function changeSaved(change: () => void) {
+  if (/^\/(anime\/?)?(library\/?)?$/.test(location.pathname)) changeCollection(change);
+  else change();
+}

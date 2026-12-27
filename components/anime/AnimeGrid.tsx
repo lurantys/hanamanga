@@ -8,6 +8,9 @@ import { AnimeCard } from "./AnimeCard";
 import { AnimeGridSkeleton } from "./AnimeCardSkeleton";
 import { EmptyState } from "@/components/EmptyState";
 
+/** Automatic attempts at a first page that failed, before leaving it to the button. */
+const RETRIES = 4;
+
 type AnimeGridProps = {
   /** JSON endpoint returning { data, total }; the page number is appended. */
   endpoint: string;
@@ -29,6 +32,8 @@ export function AnimeGrid({ endpoint, initial, total, errored, summary, emptyTit
   const [exhausted, setExhausted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(errored);
+  /** Attempts left, and the seconds the server asked to wait before the next. */
+  const [retry, setRetry] = useState({ left: RETRIES, after: 1 });
   const sentinelRef = useRef<HTMLDivElement>(null);
   const loadingRef = useRef(false);
   const hasMore = !exhausted && items.length < resultTotal;
@@ -37,9 +42,11 @@ export function AnimeGrid({ endpoint, initial, total, errored, summary, emptyTit
     if (loadingRef.current) return;
     loadingRef.current = true;
     setLoading(true);
+    let after = 5;
     try {
       const res = await fetch(`${endpoint}&page=${target}`);
-      const json = (await res.json()) as { data?: Anime[]; total?: number };
+      const json = (await res.json()) as { data?: Anime[]; total?: number; retryAfter?: number };
+      after = json.retryAfter ?? after;
       if (!res.ok || !json.data) throw new Error("request failed");
       const next = json.data;
       setItems((prev) => {
@@ -53,6 +60,7 @@ export function AnimeGrid({ endpoint, initial, total, errored, summary, emptyTit
       setPage(target);
       setError(false);
     } catch {
+      setRetry((r) => ({ left: r.left - 1, after }));
       setError(true);
     } finally {
       setLoading(false);
@@ -71,7 +79,21 @@ export function AnimeGrid({ endpoint, initial, total, errored, summary, emptyTit
     return () => observer.disconnect();
   }, [hasMore, loading, error, page, loadMore]);
 
-  if (loading && !items.length) return <AnimeGridSkeleton />;
+  const retrying = error && !items.length && retry.left > 0;
+  useEffect(() => {
+    if (!retrying || loading) return;
+    const id = window.setTimeout(() => void loadMore(1, true), retry.after * 1000);
+    return () => window.clearTimeout(id);
+  }, [retrying, loading, retry, loadMore]);
+
+  if (!items.length && (loading || retrying)) {
+    return (
+      <>
+        {retrying && <p role="status" className="mb-5 text-sm text-zinc-400">The catalog is busy. Your titles will appear here in a moment…</p>}
+        <AnimeGridSkeleton />
+      </>
+    );
+  }
   if (error && !items.length) {
     return (
       <EmptyState

@@ -49,15 +49,24 @@ function load(file, mocks = {}, globals = {}) {
     relationType: to === 9 ? 'OTHER' : to > id ? 'SEQUEL' : 'PREQUEL',
     node: { ...media(to), relations: deep && links[to] ? edges(to, false) : { edges: [] } },
   })) });
-  let requests = 0, busy = false;
-  const { fetchFranchise, fetchAnimeById } = load('lib/anime/anilist.ts', {}, {
+  let requests = 0, busy = false, left = 30, until = 0;
+  const { fetchFranchise, fetchAnimeById, fetchAnimeList } = load('lib/anime/anilist.ts', {
+    '@/lib/stable-cache': { stableCache: fn => fn },
+    '@/lib/anilist': {
+      aniListWaitMs: () => Math.max(0, until - Date.now()),
+      assertNotRateLimited: () => { if (Date.now() < until) throw new Error('429'); },
+      noteRateLimit: () => { until = Date.now() + 60_000; },
+    },
+  }, {
     fetch: async (_, { body }) => {
       requests++;
       const { query, variables } = JSON.parse(body);
-      if (busy) return { status: 500, json: async () => ({ errors: [{ message: 'busy' }] }) };
+      const headers = new Headers({ 'x-ratelimit-remaining': String(left) });
+      if (busy === 429) return { status: 429, headers };
+      if (busy) return { status: 500, headers, json: async () => ({ errors: [{ message: 'busy' }] }) };
       const data = /AnimeMedia/.test(query) ? { Media: { ...media(variables.id), relations: edges(variables.id, false) } }
         : { Page: { media: variables.ids.map(id => ({ ...media(id), ...(/AnimeChain/.test(query) && { relations: edges(id, true) }) })) } };
-      return { status: 200, json: async () => ({ data }) };
+      return { status: 200, headers, json: async () => ({ data }) };
     },
   });
   const first = await fetchAnimeById(1);
@@ -69,5 +78,19 @@ function load(file, mocks = {}, globals = {}) {
   requests = 0;
   assert.deepEqual((await fetchFranchise(third)).map(a => a.id), [1, 2, 4]);
   assert.equal(requests, 0, 'seasons share one lookup');
-  console.log('Anime checks passed: ending times, watched marks, franchises');
+
+  // Extra lookups leave a nearly used-up minute alone, and a used-up one fails at once.
+  Object.assign(links, { 5: [6], 6: [5] });
+  left = 5;
+  const fifth = await fetchAnimeById(5);
+  requests = 0;
+  assert.deepEqual((await fetchFranchise(fifth)).map(a => a.id), [6]);
+  assert.equal(requests, 0, 'saves the last requests for pages that need them');
+  busy = 429;
+  const started = Date.now();
+  await assert.rejects(fetchAnimeList({ sort: 'top' }));
+  await assert.rejects(fetchAnimeList({ sort: 'newest' }));
+  assert.equal(requests, 1, 'asks no more until the limit resets');
+  assert.ok(Date.now() - started < 500, 'never waits for the limit');
+  console.log('Anime checks passed: ending times, watched marks, franchises, rate limit');
 })().catch(error => { console.error(error); process.exitCode = 1; });

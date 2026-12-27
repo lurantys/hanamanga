@@ -245,7 +245,7 @@ const MAX_INLINE_RETRY_WAIT_MS = 2_000;
 const DEFAULT_RATE_LIMIT_MS = 30_000;
 let rateLimitedUntil = 0;
 
-function noteRateLimit(res: Response): number {
+export function noteRateLimit(res: Response): number {
   const retryAfter = Number(res.headers.get("retry-after"));
   const reset = Number(res.headers.get("x-ratelimit-reset"));
   let waitMs = DEFAULT_RATE_LIMIT_MS;
@@ -256,7 +256,10 @@ function noteRateLimit(res: Response): number {
   return waitMs;
 }
 
-function assertNotRateLimited(): void {
+/** How long until AniList accepts requests again; 0 when it does now. */
+export const aniListWaitMs = () => Math.max(0, rateLimitedUntil - Date.now());
+
+export function assertNotRateLimited(): void {
   if (Date.now() < rateLimitedUntil) {
     throw new AniListError("AniList rate limited", 429);
   }

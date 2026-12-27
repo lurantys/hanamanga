@@ -1,3 +1,4 @@
+import { aniListWaitMs } from "@/lib/anilist";
 import type { Anime, AnimeListResult } from "./types";
 import { GENRES } from "./types";
 import {
@@ -46,4 +47,10 @@ export async function fetchAnimeByKey(key: string): Promise<Anime | null> {
   if (!parsed) return null;
   if (parsed.provider === "tmdb") return hasTmdb() ? fetchTmdbById(parsed.id) : null;
   return alById(parsed.id);
+}
+
+/** Tells the browser when a failed catalog request is worth repeating. */
+export function catalogBusy(): Response {
+  const seconds = Math.min(60, Math.max(3, Math.ceil(aniListWaitMs() / 1000)));
+  return Response.json({ error: "Catalog is busy", retryAfter: seconds }, { status: 503, headers: { "Retry-After": String(seconds), "Cache-Control": "no-store" } });
 }

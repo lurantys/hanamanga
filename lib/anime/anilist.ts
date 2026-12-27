@@ -1,3 +1,5 @@
+import { aniListWaitMs, assertNotRateLimited, noteRateLimit } from "@/lib/anilist";
+import { stableCache } from "@/lib/stable-cache";
 import type { Anime, AnimeListResult } from "./types";
 
 const API = "https://graphql.anilist.co";
@@ -77,12 +79,14 @@ const MEDIA_QUERY = /* GraphQL */ `
   }
 `;
 
-// Hybrid by necessity: AniList is called server-side (browser-direct calls
-// get 429'd / blocked in some Chrome profiles) but cached in-memory for
-// 5 minutes per server process — so AniList sees ~1 hit per query per 5 min
-// regardless of visitor count. Client components reuse the same cache.
+// AniList allows 30 requests a minute for the whole server, shared with the
+// manga side. Results are kept in memory for five minutes and on disk after
+// that: an old copy is shown at once and refreshed behind it, across deploys.
+const MEMORY_MS = 300_000;
 const gqlCache = new Map<string, { exp: number; data: unknown }>();
 const inFlight = new Map<string, Promise<unknown>>();
+/** What AniList said was left of this minute's requests, and until when that holds. */
+let quota = { left: Infinity, until: 0 };
 
 /** Sections of one page often need the same query: share the request. */
 function gql<T>(query: string, variables: Record<string, unknown>): Promise<T> {
@@ -91,29 +95,42 @@ function gql<T>(query: string, variables: Record<string, unknown>): Promise<T> {
   if (hit && hit.exp > Date.now()) return Promise.resolve(hit.data as T);
   const pending = inFlight.get(key);
   if (pending) return pending as Promise<T>;
-  const request = gqlRequest<T>(key, query, variables).finally(() => inFlight.delete(key));
+  const request = storedRequest(query, variables)
+    .then((data) => {
+      if (gqlCache.size > 500) gqlCache.clear();
+      gqlCache.set(key, { exp: Date.now() + MEMORY_MS, data });
+      return data as T;
+    })
+    .finally(() => inFlight.delete(key));
   inFlight.set(key, request);
   return request;
 }
 
-async function gqlRequest<T>(key: string, query: string, variables: Record<string, unknown>, attempt = 0): Promise<T> {
+const storedRequest = stableCache(gqlRequest, ["anime-anilist-v1"], { revalidate: 6 * 60 * 60 });
+
+async function gqlRequest(query: string, variables: Record<string, unknown>): Promise<unknown> {
+  // Waiting here only stalls the page: fail at once, and let it retry.
+  assertNotRateLimited();
   const res = await fetch(API, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "User-Agent": "HanaAnime/0.1-test" },
+    headers: { "Content-Type": "application/json", "User-Agent": "Hana/1.0" },
     body: JSON.stringify({ query, variables }),
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(10_000),
   });
-  if (res.status === 429 && attempt < 2) {
-    const wait = Math.min(Math.max(Number(res.headers.get("retry-after") || "2") * 1000, 1000), 5000);
-    await new Promise((r) => setTimeout(r, wait));
-    return gqlRequest<T>(key, query, variables, attempt + 1);
+  if (res.status === 429) {
+    noteRateLimit(res);
+    throw new Error("AniList rate limited");
   }
-  const json = (await res.json().catch(() => null)) as { data?: T; errors?: { message?: string }[] } | null;
+  const left = res.headers.get("x-ratelimit-remaining");
+  if (left !== null) quota = { left: Number(left), until: Date.now() + 60_000 };
+  const json = (await res.json().catch(() => null)) as { data?: unknown; errors?: { message?: string }[] } | null;
   if (json?.errors?.[0]) throw new Error(json.errors[0].message ?? "AniList error");
   if (!json?.data) throw new Error("AniList returned no data");
-  gqlCache.set(key, { exp: Date.now() + 300_000, data: json.data });
   return json.data;
 }
+
+/** Leaves the last requests of a minute to pages that can't do without them. */
+const hasSpareRequests = () => !aniListWaitMs() && (quota.until < Date.now() || quota.left >= 12);
 
 type Raw = {
   type?: string | null;
@@ -310,6 +327,7 @@ export async function fetchFranchise(anime: Anime): Promise<Anime[]> {
   if (!anime.key.startsWith("al:") || !anime.hasSeasons) return direct;
   let chain = chains.get(anime.id);
   if (!chain || chain.until < Date.now()) {
+    if (!hasSpareRequests()) return direct;
     const titles = loadChain(anime.id);
     chain = { until: Date.now() + CHAIN_TTL, titles };
     chains.set(anime.id, chain);

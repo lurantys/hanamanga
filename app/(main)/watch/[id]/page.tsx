@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { AnimeRow } from "@/components/anime/AnimeRow";
 import { RelatedRow } from "@/components/anime/RelatedRow";
 import { WatchExperience } from "@/components/anime/WatchExperience";
-import { fetchAnimeByKey } from "@/lib/anime/catalog";
+import { fetchAnimeByKey, withBackdrop } from "@/lib/anime/catalog";
 import { getEpisodes } from "@/lib/anime/stream";
 import { slimAnime } from "@/lib/anime/types";
 
@@ -11,7 +11,8 @@ type Props = { params: Promise<{ id: string }> };
 
 export const dynamic = "force-dynamic";
 
-const load = async (params: Props["params"]) => fetchAnimeByKey(decodeURIComponent((await params).id)).catch(() => null);
+const load = async (params: Props["params"]) => fetchAnimeByKey(decodeURIComponent((await params).id))
+  .then((anime) => anime && withBackdrop(anime)).catch(() => null);
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const anime = await load(params);

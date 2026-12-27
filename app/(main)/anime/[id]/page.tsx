@@ -6,12 +6,13 @@ import type { Metadata } from "next";
 import { AnimeRow } from "@/components/anime/AnimeRow";
 import { RelatedRow } from "@/components/anime/RelatedRow";
 import { EpisodeList } from "@/components/anime/EpisodeList";
+import { Backdrop, isBackdrop } from "@/components/HeroArtwork";
 import { ExternalLinks } from "@/components/anime/ExternalLinks";
 import { ExpandableDescription } from "@/components/anime/ExpandableDescription";
 import { LibraryButton } from "@/components/anime/LibraryButton";
 import { StarRating } from "@/components/StarRating";
 import { WatchCta } from "@/components/anime/WatchCta";
-import { fetchAnimeByKey } from "@/lib/anime/catalog";
+import { fetchAnimeByKey, withBackdrop } from "@/lib/anime/catalog";
 import { ratingBadgeClass, ratingTextClass, ratingTier } from "@/lib/rating";
 import { getEpisodes } from "@/lib/anime/stream";
 import { cleanDescription, formatLabel, rating10, slimAnime, statusLabel, type Anime, type ExternalLink } from "@/lib/anime/types";
@@ -20,7 +21,8 @@ type Props = { params: Promise<{ id: string }> };
 
 export const dynamic = "force-dynamic";
 
-const load = async (params: Props["params"]) => fetchAnimeByKey(decodeURIComponent((await params).id)).catch(() => null);
+const load = async (params: Props["params"]) => fetchAnimeByKey(decodeURIComponent((await params).id))
+  .then((anime) => anime && withBackdrop(anime)).catch(() => null);
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const anime = await load(params);
@@ -99,7 +101,9 @@ export default async function AnimePage({ params }: Props) {
     <main data-anime-details className="bg-zinc-950 pb-24">
       <div className="relative h-[34dvh] min-h-[260px] w-full overflow-hidden md:h-[46dvh] md:min-h-[320px]">
         {headerImage
-          ? <Image src={headerImage} alt="" priority fill sizes="100vw" referrerPolicy="no-referrer" className="object-cover object-top opacity-40" />
+          ? isBackdrop(headerImage)
+            ? <Backdrop src={headerImage} className="opacity-40" />
+            : <Image src={headerImage} alt="" priority fill sizes="100vw" referrerPolicy="no-referrer" className="object-cover object-top opacity-40" />
           : <div className="absolute inset-0 bg-zinc-900" />}
         <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/70 to-zinc-950/30" />
       </div>

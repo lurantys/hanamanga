@@ -103,12 +103,13 @@ function load(file, mocks = {}, globals = {}) {
     { type: 'MOVIE', anilist_id: 131573, themoviedb_id: { movie: [810693, 95479] } },
     { type: 'TV', themoviedb_id: { tv: 1 } }, { type: 'TV', anilist_id: 2 },
   ]);
-  assert.deepEqual(ids, { tv: { 95479: [113415, 3] }, movie: { 810693: [131573, 1], 95479: [131573, 1] } });
+  assert.deepEqual(ids, { tv: { 95479: [113415, 3] }, movie: { 810693: [131573, 1], 95479: [131573, 1] }, tmdb: {
+    172463: ['tv', 95479], 145064: ['tv', 95479], 5: ['tv', 95479], 113415: ['tv', 95479], 131573: ['movie', 810693] } });
 
   process.env.TMDB_ACCESS_TOKEN = 'test';
   const answers = { '/discover/tv': { results: [{ id: 95479 }, { id: 404 }, { id: 7 }], total_results: 3 },
-    '/tv/95479': { id: 95479, name: 'JJK', poster_path: '/a.jpg', status: 'Returning Series', number_of_episodes: 60, genres: [{ id: 16, name: 'Animation' }, { id: 1, name: 'Action & Adventure' }] } };
-  const { tmdbCanList, fetchTmdbList } = load('lib/anime/tmdb.ts', {
+    '/tv/95479': { id: 95479, name: 'JJK', poster_path: '/a.jpg', backdrop_path: '/b.jpg', status: 'Returning Series', number_of_episodes: 60, genres: [{ id: 16, name: 'Animation' }, { id: 1, name: 'Action & Adventure' }] } };
+  const { tmdbCanList, fetchTmdbList, withBackdrop } = load('lib/anime/tmdb.ts', {
     '@/lib/stable-cache': { stableCache: fn => fn },
     './id-map': { loadIdMap: async () => ({ ...ids, tv: { ...ids.tv, 7: [8, 1] } }) },
   }, { fetch: async url => {
@@ -119,6 +120,10 @@ function load(file, mocks = {}, globals = {}) {
   assert.equal(others.length, 0, 'unmatched and failing titles are left out');
   assert.equal(card.key, 'al:113415', 'opens season 1');
   assert.deepEqual([card.status, card.episodes, card.genres], ['FINISHED', null, ['Action', 'Adventure']]);
+  const old = { bannerUrl: 'old' };
+  assert.equal((await withBackdrop({ ...old, id: 145064 })).bannerUrl, 'https://image.tmdb.org/t/p/w1280/b.jpg', 'a later season uses its show artwork');
+  assert.equal((await withBackdrop({ ...old, id: 131573 })).bannerUrl, 'old', 'a failing TMDB keeps the AniList banner');
+  assert.equal((await withBackdrop({ ...old, id: 999 })).bannerUrl, 'old');
   assert.ok(tmdbCanList({ sort: 'top', format: 'MOVIE' }));
   for (const o of [{ genres: ['Mecha'] }, { format: 'OVA' }, { sort: 'newest' }, { season: 'FALL' }, { status: 'RELEASING' }]) assert.ok(!tmdbCanList(o));
   console.log('Anime checks passed: ending times, watched marks, franchises, rate limit');

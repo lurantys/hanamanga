@@ -94,6 +94,26 @@ function toAnime(d: Details, anilistId: number, parts: number, movie: boolean): 
   };
 }
 
+/**
+ * Swaps the banner for the show's TMDB artwork: a sharp 16:9 picture, where
+ * AniList has a thin strip or nothing at all for many new titles. Seasons share
+ * their show's picture. Decoration only, so a slow TMDB keeps the old banner.
+ */
+export async function withBackdrop(anime: Anime): Promise<Anime> {
+  if (!process.env.TMDB_ACCESS_TOKEN?.trim()) return anime;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const find = async () => {
+    const match = (await loadIdMap()).tmdb[anime.id];
+    return match ? (await fetchDetails(...match)).backdrop_path : null;
+  };
+  const path = await Promise.race([
+    find().catch(() => null),
+    new Promise<null>((resolve) => { timer = setTimeout(resolve, 1_500, null); }),
+  ]);
+  clearTimeout(timer);
+  return path ? { ...anime, bannerUrl: `${IMG}/w1280${path}` } : anime;
+}
+
 const daysAgo = (days: number) => new Date(Date.now() - days * DAY * 1000).toISOString().slice(0, 10);
 
 export async function fetchTmdbList(o: ListOptions): Promise<AnimeListResult> {

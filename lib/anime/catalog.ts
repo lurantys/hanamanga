@@ -1,9 +1,9 @@
 import { aniListWaitMs } from "@/lib/anilist";
 import { fetchAnimeById, fetchAnimeList as fetchAniListList, searchAnime } from "./anilist";
-import { fetchTmdbList, tmdbCanList, type ListOptions } from "./tmdb";
+import { fetchTmdbList, tmdbCanList, withBackdrop, type ListOptions } from "./tmdb";
 import type { Anime, AnimeListResult } from "./types";
 
-export { searchAnime };
+export { searchAnime, withBackdrop };
 
 /** TMDB fills the big lists and AniList the rest. Each covers for the other. */
 export async function fetchAnimeList(opts: ListOptions = {}): Promise<AnimeListResult> {

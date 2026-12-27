@@ -6,7 +6,7 @@ import { HeroLoading } from "@/components/HeroLoading";
 import { HeroSpotlight } from "@/components/anime/HeroSpotlight";
 import { HomeRows } from "@/components/anime/HomeRows";
 import { LibraryRow } from "@/components/anime/LibraryRow";
-import { getMovies, getPopular, getThisSeason, getTopRated, getTrending } from "@/lib/anime/catalog";
+import { getMovies, getPopular, getThisSeason, getTopRated, getTrending, withBackdrop } from "@/lib/anime/catalog";
 import { slimAnime, type AnimeListResult } from "@/lib/anime/types";
 
 // Catalog reads are cached in lib/anime/tmdb.ts and lib/anime/anilist.ts.
@@ -33,7 +33,9 @@ async function Row({ title, load }: { title: string; load: () => Promise<AnimeLi
 
 async function Hero() {
   const trending = await getTrending().then((r) => r.data).catch(() => []);
-  const pick = trending.find((a) => a.bannerUrl) ?? trending[0];
+  // The top title nearly always has TMDB artwork; if not, one with a banner.
+  const top = trending[0] && await withBackdrop(trending[0]);
+  const pick = top?.bannerUrl ? top : trending.find((a) => a.bannerUrl) ?? top;
   if (!pick) {
     return (
       <section className="flex min-h-[50dvh] items-center justify-center bg-zinc-950 px-6">

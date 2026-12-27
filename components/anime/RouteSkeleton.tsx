@@ -146,7 +146,7 @@ function LibrarySkeleton() {
 function WatchSkeleton() {
   return (
     <main aria-label="Loading episode" aria-busy="true" className="min-h-screen bg-zinc-950 pb-24">
-      <div className="border-b border-white/10 pt-[env(safe-area-inset-top)]">
+      <div className="border-b border-white/10 pt-[env(safe-area-inset-top)] lg:border-transparent lg:*:invisible">
         <div className="mx-auto flex h-[60px] max-w-[1680px] items-center gap-3 px-3 sm:px-5">
           <Block className="h-10 w-28 rounded-lg" /><span className="flex-1" /><Block className="h-9 w-36 rounded-full" />
         </div>

@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { sectionOf } from "@/lib/anime/section";
+import { setPendingPath } from "@/lib/pending-path";
 import { animateCover } from "./animateCover";
 import { RouteSkeleton as AnimeRouteSkeleton, type SkeletonKind as AnimeSkeletonKind } from "./anime/RouteSkeleton";
 import { RouteSkeleton } from "./RouteSkeleton";
@@ -58,6 +59,12 @@ function NavigationLoaderInner() {
     setCommittedRoute(routeKey);
     setDestination(null);
   }
+
+  useEffect(() => {
+    setPendingPath(destination);
+    // Keeps the header above the loading skeleton (see .site-header). The reader has no header.
+    document.documentElement.toggleAttribute("data-navigating", destination !== null && !destination.startsWith("/read/"));
+  }, [destination]);
 
   useEffect(() => {
     if (!destination) return;

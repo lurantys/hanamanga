@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AnimeRow } from "@/components/anime/AnimeRow";
-import { Footer } from "@/components/Footer";
-import { MobileTabBar } from "@/components/MobileTabBar";
 import { WatchExperience } from "@/components/anime/WatchExperience";
 import { fetchAnimeByKey } from "@/lib/anime/catalog";
 import { getEpisodes } from "@/lib/anime/stream";
@@ -29,9 +27,6 @@ export default async function WatchPage({ params }: Props) {
         {!!anime.relations?.length && <AnimeRow title="Related" anime={anime.relations} />}
         {!!anime.recommendations?.length && <AnimeRow title="More Like This" anime={anime.recommendations} />}
       </div>
-      <Footer />
-      <MobileTabBar />
-      <div aria-hidden className="h-[calc(6rem+env(safe-area-inset-bottom))] lg:hidden" />
     </>
   );
 }

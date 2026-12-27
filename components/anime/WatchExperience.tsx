@@ -8,9 +8,7 @@ import type { Playback } from "@/lib/anime/stream";
 import type { Anime, EpisodeInfo } from "@/lib/anime/types";
 import { formatLabel, statusLabel } from "@/lib/anime/types";
 import { focusRing } from "@/lib/ui";
-import { AuthButton } from "@/components/AuthButton";
 import { HeaderNav } from "@/components/HeaderNav";
-import { SearchBar } from "@/components/SearchBar";
 import { SectionToggle } from "@/components/SectionToggle";
 import { formatAirDate } from "./EpisodeList";
 import { ExpandableDescription } from "./ExpandableDescription";
@@ -104,18 +102,16 @@ export function WatchExperience({ anime, episodes }: { anime: Anime; episodes: E
 
   return (
     <div className="bg-zinc-950">
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-zinc-950 pt-[env(safe-area-inset-top)] md:bg-zinc-950/70 md:backdrop-blur-xl">
-        <div className="mx-auto flex h-[60px] max-w-[1680px] items-center gap-3 px-3 sm:gap-6 sm:px-5">
+      {/* Phones only: wide screens keep the site header, opened into a bar */}
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-zinc-950 pt-[env(safe-area-inset-top)] md:bg-zinc-950/70 md:backdrop-blur-xl lg:hidden">
+        <div className="flex h-[60px] items-center gap-3 px-3 sm:gap-6 sm:px-5">
           <HeaderNav />
-          <div className="ml-auto flex items-center gap-3">
-            <SectionToggle className="max-sm:w-36" />
-            <div className="hidden items-center gap-3 lg:flex"><SearchBar /><AuthButton /></div>
-          </div>
+          <SectionToggle className="ml-auto w-36" />
         </div>
       </header>
 
       <main
-        className="watch-grid mx-auto grid max-w-[1680px] grid-cols-[minmax(0,1fr)] sm:px-5 sm:pt-5 lg:grid-cols-[minmax(0,1fr)_var(--rail)]"
+        className="watch-grid mx-auto grid max-w-[1680px] grid-cols-[minmax(0,1fr)] sm:px-5 sm:pt-5 lg:pt-[81px] lg:grid-cols-[minmax(0,1fr)_var(--rail)]"
         style={{ "--rail": theater ? "0rem" : "22rem", columnGap: theater ? 0 : "1.5rem" } as React.CSSProperties}
       >
         <div className="min-w-0">

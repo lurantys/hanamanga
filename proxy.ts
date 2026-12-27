@@ -13,6 +13,12 @@ function guardAnime(request: NextRequest) {
     if (isApi) return NextResponse.json({ error: "Not found" }, { status: 404 });
     return NextResponse.rewrite(new URL("/not-available", request.url), { status: 404 });
   }
+  // Media links are signed, and may be on a hostname that doesn't get the cookie.
+  if (pathname === "/api/anime/hls") {
+    const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Range", "Access-Control-Max-Age": "86400" };
+    if (request.method === "OPTIONS") return new NextResponse(null, { status: 204, headers });
+    return NextResponse.next({ request, headers });
+  }
   const isUnlock = pathname === "/anime/unlock" || pathname === "/api/anime/unlock";
   if (mode === "code" && !isPassValid(request.cookies.get(ACCESS_COOKIE)?.value)) {
     if (isUnlock) return NextResponse.next({ request });

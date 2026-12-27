@@ -11,6 +11,7 @@ It is **off in production** unless one of these is set at runtime:
 |---|---|
 | `ANIME_ACCESS_CODE` | On, for people with the code (12+ characters). Changing it signs everyone out. |
 | `ANIME_OPEN=1` | On for everyone. Only for running a production build on your own machine. |
+| `ANIME_MEDIA_ORIGIN` | Hostname for video, e.g. `https://watch.hanamanga.online`. |
 
 `next dev` is always open. The Manga | Anime switch appears only in browsers that
 have been let in. An invite link is `https://<host>/anime/unlock#<code>`.
@@ -19,8 +20,18 @@ have been let in. An invite link is `https://<host>/anime/unlock#<code>`.
 
 Providers need headers a browser can't send, so all video passes through
 `/api/anime/hls`: about 1.2 GB for a 24-minute episode at 1080p. It only fetches
-links signed by this server, and never private network addresses. Serve it from a
-hostname that is not proxied by Cloudflare, whose CDN terms restrict video.
+links signed by this server, and never private network addresses.
+
+Cloudflare's CDN terms restrict video, so production sends it through
+`watch.hanamanga.online` (`ANIME_MEDIA_ORIGIN`), a DNS-only record pointing at the
+server. Everything else stays on the main hostname.
+
+## Turning it on or off
+
+Set the `ANIME_ACCESS_CODE` and `ANIME_MEDIA_ORIGIN` repository secrets and run the
+"Deploy to Oracle" workflow. Delete `ANIME_ACCESS_CODE` and run it again to turn
+the anime side off. "Probe anime streams from Oracle" checks that providers still
+answer the server.
 
 Lists and progress are stored in the browser; they are not synced to accounts.
 

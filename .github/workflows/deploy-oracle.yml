@@ -27,9 +27,20 @@ jobs:
           SSH_KEY: ${{ secrets.ORACLE_SSH_KEY }}
           HOST: ${{ secrets.ORACLE_HOST }}
           KNOWN_HOSTS: ${{ secrets.ORACLE_KNOWN_HOSTS }}
+          ANIME_ACCESS_CODE: ${{ secrets.ANIME_ACCESS_CODE }}
+          ANIME_MEDIA_ORIGIN: ${{ secrets.ANIME_MEDIA_ORIGIN }}
         run: |
           install -m 700 -d ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # Anime settings live in their own lines of the server's env file.
+          # Without an access code the anime side stays off (docs/anime.md).
+          {
+            if [ -n "$ANIME_ACCESS_CODE" ]; then
+              printf 'ANIME_ACCESS_CODE=%s\nANIME_MEDIA_ORIGIN=%s\n' "$ANIME_ACCESS_CODE" "$ANIME_MEDIA_ORIGIN"
+            fi
+          } | ssh -i ~/.ssh/deploy_key "ubuntu@$HOST" '
+            set -eu; umask 077; cd /srv/hana; f=.env.production.local; touch "$f"
+            { grep -v "^ANIME_" "$f" || true; cat; } > "$f.new"; mv "$f.new" "$f"'
           ssh -i ~/.ssh/deploy_key "ubuntu@$HOST" 'bash /srv/hana/deploy/deploy.sh'

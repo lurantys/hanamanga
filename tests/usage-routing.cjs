@@ -70,7 +70,7 @@ const readerMatcher = new RegExp(`^(?:${config.matcher.find((m) => m.source === 
   assert.equal((await visit('/anime')).status, 404, 'a guessable code keeps anime off');
   process.env.ANIME_ACCESS_CODE = 'a-long-enough-code';
   assert.equal((await visit('/watch/al:1?episode=2')).headers.get('location'), 'https://hana.example/anime/unlock?next=%2Fwatch%2Fal%3A1%3Fepisode%3D2');
-  assert.equal((await visit('/api/anime/hls?url=x')).status, 401);
+  assert.equal((await visit('/api/anime/stream?id=al:1')).status, 401);
   assert.equal((await visit('/anime', `${access.ACCESS_COOKIE}=forged`)).status, 307);
   assert.equal((await visit('/anime', `${access.ACCESS_COOKIE}=${access.accessPass()}`)).status, 200);
   const link = new URLSearchParams(access.mediaUrl({ url: 'https://cdn.example/a.ts' }).split('?')[1]);

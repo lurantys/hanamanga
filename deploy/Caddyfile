@@ -11,3 +11,17 @@ hanamanga.online, www.hanamanga.online {
 
 	reverse_proxy 127.0.0.1:3000
 }
+
+# Anime video only. "DNS only" (grey cloud) in Cloudflare, whose CDN terms
+# restrict video. Links are signed by the app; nothing else is served here.
+watch.hanamanga.online {
+	@media path /api/anime/hls
+	handle @media {
+		reverse_proxy 127.0.0.1:3000 {
+			flush_interval -1
+		}
+	}
+	handle {
+		respond 404
+	}
+}

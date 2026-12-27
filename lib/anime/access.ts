@@ -44,12 +44,15 @@ export type MediaRequest = { url: string; referer?: string | null; origin?: stri
 const FIELDS = ["url", "referer", "origin", "ua", "as"] as const;
 const sign = (m: MediaRequest) => digest(mediaKey(), JSON.stringify(FIELDS.map((f) => m[f] || "")));
 
+/** Video can use its own hostname, because Cloudflare's CDN terms restrict it on the main one. */
+const mediaOrigin = () => process.env.ANIME_MEDIA_ORIGIN?.trim().replace(/\/$/, "") ?? "";
+
 /** The media proxy only fetches links made here, so it can't be used to reach anything else. */
 export function mediaUrl(media: MediaRequest): string {
   const qs = new URLSearchParams();
   for (const field of FIELDS) if (media[field]) qs.set(field, media[field]!);
   qs.set("sig", sign(media));
-  return `/api/anime/hls?${qs}`;
+  return `${mediaOrigin()}/api/anime/hls?${qs}`;
 }
 
 export function readMediaUrl(params: URLSearchParams): MediaRequest | null {

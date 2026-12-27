@@ -626,6 +626,7 @@ export function Player(props: PlayerProps) {
         <video
           ref={videoRef}
           playsInline
+          crossOrigin="anonymous"
           className="h-full w-full object-contain"
           onPlay={() => { setPlaying(true); setEnded(false); wantPlay.current = true; saveHeroSnapshot(anime); }}
           onPause={() => {

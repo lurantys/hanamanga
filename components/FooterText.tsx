@@ -8,7 +8,6 @@ export function FooterText() {
   if (section === "anime") {
     return (
       <div className="max-w-xl space-y-2 text-xs leading-relaxed text-zinc-500">
-        <p><span className="font-semibold text-zinc-400">Hana Anime</span> — the anime side of Hana, for invited friends.</p>
         <p>
           Hana Anime is a player only — it does not host or store any video. Episodes come from
           third-party providers at the moment you open them, and all rights remain with their

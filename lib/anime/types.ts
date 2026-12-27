@@ -31,6 +31,8 @@ export type Anime = {
   startYear?: number | null;
   characters?: { id: number; name: string; imageUrl?: string | null; role?: string | null; voiceActor?: string | null }[];
   relations?: Anime[];
+  /** Has a prequel or sequel, so there may be more seasons than `relations` lists. */
+  hasSeasons?: boolean;
   recommendations?: Anime[];
 };
 

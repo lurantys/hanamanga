@@ -1,0 +1,73 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Run the TypeScript modules with stub data. */
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const ts = require('typescript');
+
+function load(file, mocks = {}, globals = {}) {
+  const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const exports = {};
+  new Function('exports', 'require', ...Object.keys(globals), code)(exports, id => mocks[id] ?? require(id), ...Object.values(globals));
+  return exports;
+}
+
+(async () => {
+  const skips = load('lib/anime/skips.ts');
+  const ending = (start, end) => ({ kind: 'ending', start, end });
+  const opening = { kind: 'opening', start: 55, end: 145 };
+
+  // Jujutsu Kaisen episode 1: the servers have no ending and one source puts it at 2:50.
+  assert.deepEqual(
+    skips.mergeSkips([[opening], [ending(1338, 1428)], [ending(170, 260)]], 1435).map(s => s.start), [55, 1338]);
+  assert.deepEqual(skips.mergeSkips([[opening, ending(170, 260)]], 1435), [opening]);
+
+  assert.equal(skips.finishedAt([ending(1335, 1425)], 1435), undefined, 'nothing but a logo after the ending');
+  assert.equal(skips.finishedAt([ending(1180, 1270)], 1435), 1425, 'a scene after the ending');
+  assert.equal(skips.finishedAt([ending(1310, 1400), { kind: 'preview', start: 1400, end: 1435 }], 1435), undefined, 'only a preview');
+  assert.equal(skips.finishedAt([], 1435), undefined);
+
+  const store = new Map();
+  const storage = load('lib/anime/storage.ts', { './types': { slimAnime: a => a } }, {
+    localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) },
+  });
+  const anime = { key: 'al:1', title: 'A' };
+  const at = (seconds, finishedAt) => {
+    storage.savePosition(anime, { episode: 1, seconds, duration: 1435, finishedAt });
+    return storage.isWatched(storage.getWatched('al:1'), 1);
+  };
+  assert.equal(at(1400, 1425), false, 'the last scene is still to come');
+  assert.equal(at(1426, 1425), true);
+  storage.setEpisodesWatched('al:1', [1], false);
+  assert.equal(at(1200), false);
+  assert.equal(at(1300), true);
+
+  // 1 - 2 - 3 - 4, where AniList stops nesting after two steps.
+  const links = { 1: [2, 9], 2: [1, 3], 3: [2, 4], 4: [3] };
+  const media = id => ({ id, type: 'ANIME', title: { romaji: `S${id}` }, startDate: { year: id === 4 ? null : 2000 + id } });
+  const edges = (id, deep) => ({ edges: links[id].map(to => ({
+    relationType: to === 9 ? 'OTHER' : to > id ? 'SEQUEL' : 'PREQUEL',
+    node: { ...media(to), relations: deep && links[to] ? edges(to, false) : { edges: [] } },
+  })) });
+  let requests = 0, busy = false;
+  const { fetchFranchise, fetchAnimeById } = load('lib/anime/anilist.ts', {}, {
+    fetch: async (_, { body }) => {
+      requests++;
+      const { query, variables } = JSON.parse(body);
+      if (busy) return { status: 500, json: async () => ({ errors: [{ message: 'busy' }] }) };
+      const data = /AnimeMedia/.test(query) ? { Media: { ...media(variables.id), relations: edges(variables.id, false) } }
+        : { Page: { media: variables.ids.map(id => ({ ...media(id), ...(/AnimeChain/.test(query) && { relations: edges(id, true) }) })) } };
+      return { status: 200, json: async () => ({ data }) };
+    },
+  });
+  const first = await fetchAnimeById(1);
+  busy = true;
+  assert.deepEqual((await fetchFranchise(first)).map(a => a.id), [2, 9], 'falls back to the direct relations');
+  busy = false;
+  assert.deepEqual((await fetchFranchise(first)).map(a => a.id), [2, 3, 4, 9], 'every season, then the rest');
+  const third = await fetchAnimeById(3);
+  requests = 0;
+  assert.deepEqual((await fetchFranchise(third)).map(a => a.id), [1, 2, 4]);
+  assert.equal(requests, 0, 'seasons share one lookup');
+  console.log('Anime checks passed: ending times, watched marks, franchises');
+})().catch(error => { console.error(error); process.exitCode = 1; });

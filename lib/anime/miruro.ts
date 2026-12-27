@@ -19,6 +19,7 @@
 
 import zlib from "node:zlib";
 import type { EpisodeInfo, SkipSegment } from "./types";
+import { plausibleSkip } from "./skips";
 import { http2Get, readStream, browserHeaders } from "./http2-request";
 
 const DEFAULT_MIRRORS = [
@@ -233,7 +234,9 @@ export async function getMiruroEpisodes(miruroId: string): Promise<EpisodeInfo[]
       for (const t of times.sort((a, b) => Number(/^mixed/.test(a?.kind)) - Number(/^mixed/.test(b?.kind)))) {
         const kind = SKIP_KINDS[String(t?.kind)];
         const range = segment(t);
-        if (kind && range && !skips.has(kind)) skips.set(kind, { kind, ...range });
+        if (!kind || !range || skips.has(kind)) continue;
+        const skip: SkipSegment = { kind, ...range };
+        if (plausibleSkip(skip, Number(r.duration_seconds) || 0)) skips.set(kind, skip);
       }
       return {
         number: r.episode_number,

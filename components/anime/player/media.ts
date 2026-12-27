@@ -55,12 +55,6 @@ export function chaptersFor(duration: number, skips: SkipSegment[]): Chapter[] {
   return out;
 }
 
-/** The provider's own times fit its video best; community times fill the gaps. */
-export function mergeSkips(source: SkipSegment[], episode: SkipSegment[]): SkipSegment[] {
-  const kinds = new Set(source.map((s) => s.kind));
-  return [...source, ...episode.filter((s) => !kinds.has(s.kind))].sort((a, b) => a.start - b.start);
-}
-
 /* ---------- subtitles ---------- */
 
 export type CueLine = { html: string; top: boolean };

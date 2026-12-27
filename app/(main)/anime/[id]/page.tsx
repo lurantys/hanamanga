@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { AnimeRow } from "@/components/anime/AnimeRow";
+import { RelatedRow } from "@/components/anime/RelatedRow";
 import { EpisodeList } from "@/components/anime/EpisodeList";
 import { ExternalLinks } from "@/components/anime/ExternalLinks";
 import { ExpandableDescription } from "@/components/anime/ExpandableDescription";
@@ -199,7 +200,7 @@ export default async function AnimePage({ params }: Props) {
       </div>
 
       <div className="mx-auto mt-14 max-w-7xl space-y-8">
-        {!!anime.relations?.length && <AnimeRow title="Related" anime={anime.relations} />}
+        <RelatedRow anime={anime} />
         {!!anime.recommendations?.length && <AnimeRow title="More Like This" anime={anime.recommendations} />}
       </div>
     </main>

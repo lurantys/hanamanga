@@ -107,13 +107,14 @@ export function setFinished(key: string, finished: boolean) {
   if (finished) clearProgress(key);
 }
 
-type Position = { episode: number; seconds: number; duration: number };
-export function savePosition(anime: Anime, { episode, seconds, duration }: Position) {
+/** `finishedAt` replaces the usual 90% when a scene follows the ending. */
+type Position = { episode: number; seconds: number; duration: number; finishedAt?: number };
+export function savePosition(anime: Anime, { episode, seconds, duration, finishedAt }: Position) {
   if (!duration) return;
   const fraction = Math.min(1, seconds / duration);
   // Rewatching a finished episode must not lose its check mark.
-  const done = isWatched(getWatched(anime.key), episode) || fraction >= WATCHED_AT;
-  patchWatched(anime.key, { [episode]: { f: done ? 1 : fraction, s: Math.round(seconds) } });
+  const done = isWatched(getWatched(anime.key), episode) || (finishedAt === undefined ? fraction >= WATCHED_AT : seconds >= finishedAt);
+  patchWatched(anime.key, { [episode]: { f: done ? 1 : Math.min(fraction, WATCHED_AT - 0.01), s: Math.round(seconds) } });
   putProgress({
     animeKey: anime.key, title: anime.title, coverUrl: anime.coverUrl,
     episode, fraction, seconds: Math.round(seconds), updatedAt: Date.now(),

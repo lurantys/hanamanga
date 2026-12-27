@@ -35,5 +35,7 @@ answer the server.
 
 Lists and progress are stored in the browser; they are not synced to accounts.
 
+Opening and ending times come from the servers, then AniSkip, then the episode list.
+
 Optional: `TMDB_ACCESS_TOKEN` or `TMDB_API_KEY` (catalog; AniList otherwise),
 `MIRURO_MIRRORS`, `CONSUMET_BASE_URL`, `HANA_ANIME_TEST_STREAMS=1`.

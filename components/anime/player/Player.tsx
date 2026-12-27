@@ -5,6 +5,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } 
 import type Hls from "hls.js";
 import { DEFAULT_STYLE, setPrefs, usePrefs, type PlayerPrefs } from "@/lib/anime/player-prefs";
 import { completeEpisode, getWatched, isWatched, saveHeroSnapshot, savePosition } from "@/lib/anime/storage";
+import { finishedAt, mergeSkips } from "@/lib/anime/skips";
 import type { Playback, StreamSource, TrackId } from "@/lib/anime/stream";
 import type { Anime, EpisodeInfo, SkipSegment } from "@/lib/anime/types";
 import { ctaPrimary, ctaSecondary, focusRing } from "@/lib/ui";
@@ -16,7 +17,7 @@ import {
   NextIcon, PauseIcon, PipIcon, PlayIcon, PrevIcon, ReplayIcon, SeekIcon, ServerIcon, SettingsIcon, SlidersIcon,
   SubtitlesIcon, TheaterIcon, VolumeIcon, VolumeLowIcon,
 } from "./icons";
-import { chaptersFor, cuesAt, formatTime, mergeSkips, SKIP_LABEL, type CueLine } from "./media";
+import { chaptersFor, cuesAt, formatTime, SKIP_LABEL, type CueLine } from "./media";
 import { MenuChoice, MenuHeader, MenuOption, MenuPanel, MenuRow, MenuToggle } from "./Menu";
 import { Timeline } from "./Timeline";
 
@@ -48,6 +49,7 @@ export type PlayerProps = {
   track: TrackId;
   source: StreamSource | null;
   /** Shown once per id, e.g. after switching to a backup server. */
+  skips?: SkipSegment[];
   notice: { id: number; text: string } | null;
   theater: boolean;
   onTheater: () => void;
@@ -131,7 +133,12 @@ export function Player(props: PlayerProps) {
     setDrawer(false);
   }
 
-  const skips = useMemo(() => mergeSkips(source?.skips ?? [], episode.skips ?? []), [source, episode]);
+  // The server's own times fit its video best; community times fill the gaps.
+  const { skips: communitySkips } = props;
+  const skips = useMemo(
+    () => mergeSkips([source?.skips ?? [], communitySkips ?? [], episode.skips ?? []], duration),
+    [source, communitySkips, episode, duration],
+  );
   const chapters = useMemo(() => chaptersFor(duration, skips), [duration, skips]);
   const subtitlePref = isDub ? prefs.subtitles.dub : prefs.subtitles.sub;
   const subtitles = source?.subtitles ?? [];
@@ -270,7 +277,7 @@ export function Player(props: PlayerProps) {
     // Opening an episode is not watching it.
     if (v.currentTime < 5) return;
     lastSave.current = Date.now();
-    savePosition(anime, { episode: episode.number, seconds: v.currentTime, duration: v.duration });
+    savePosition(anime, { episode: episode.number, seconds: v.currentTime, duration: v.duration, finishedAt: finishedAt(skips, v.duration) });
   }
 
   /** Runs every frame while playing: progress bar, subtitles and skip button. */

@@ -13,6 +13,7 @@
  */
 
 import { mediaUrl } from "./access";
+import { fetchAniSkips } from "./aniskip";
 import { fetchAnimeByKey, parseAnimeKey } from "./catalog";
 import { getMiruroEpisodes, getMiruroPlayback, resolveMiruroId, type MiruroStream } from "./miruro";
 import { flowerFor } from "./servers";
@@ -34,7 +35,12 @@ export type StreamSource = {
   skips: SkipSegment[];
 };
 export type TrackId = "ssub" | "sub" | "dub";
-export type Playback = { tracks: { id: TrackId; sources: StreamSource[] }[]; test?: boolean };
+export type Playback = {
+  tracks: { id: TrackId; sources: StreamSource[] }[];
+  /** Opening and ending times for servers that don't send their own. */
+  skips?: SkipSegment[];
+  test?: boolean;
+};
 
 const TEST_STREAMS = [
   "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
@@ -171,6 +177,8 @@ export async function getPlayback(key: string, episode: number, fresh = false): 
     playback = { tracks: tracks.map((t) => ({ id: t.track, sources: toSources(t.streams) })) };
   }
   if (!playback.tracks.length) throw new Error(`No server has episode ${episode} yet`);
+  const complete = playback.tracks.every((t) => t.sources.every((s) => s.skips.some((k) => k.kind === "ending")));
+  if (!complete && anime.idMal) playback.skips = await fetchAniSkips(anime.idMal, episode);
   const order: TrackId[] = ["ssub", "sub", "dub"];
   playback.tracks.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   return playback;

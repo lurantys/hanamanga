@@ -68,7 +68,7 @@ const MEDIA_QUERY = /* GraphQL */ `
         }
       }
       relations {
-        edges { node { type ${ANIME_FIELDS} } }
+        edges { relationType(version: 2) node { type ${ANIME_FIELDS} } }
       }
       recommendations(sort: RATING_DESC, perPage: 18) {
         nodes { mediaRecommendation { type ${ANIME_FIELDS} } }
@@ -125,13 +125,13 @@ type Raw = {
   averageScore?: number | null; popularity?: number | null;
   status?: string | null; episodes?: number | null; duration?: number | null;
   season?: string | null; seasonYear?: number | null; format?: string | null; source?: string | null;
-  startDate?: { year?: number | null } | null;
+  startDate?: { year?: number | null; month?: number | null; day?: number | null } | null;
   trailer?: { id?: string | null; site?: string | null } | null;
   studios?: { nodes?: { name?: string | null }[] | null } | null;
   externalLinks?: { site?: string | null; url?: string | null; type?: string | null; color?: string | null; icon?: string | null }[] | null;
   streamingEpisodes?: { title?: string | null; thumbnail?: string | null; url?: string | null; site?: string | null }[] | null;
   characters?: { edges?: { role?: string | null; node?: { id?: number | null; name?: { full?: string | null } | null; image?: { large?: string | null } | null } | null; voiceActors?: { name?: { full?: string | null } | null }[] | null }[] | null } | null;
-  relations?: { edges?: { node?: Raw | null }[] | null } | null;
+  relations?: { edges?: { relationType?: string | null; node?: Raw | null }[] | null } | null;
   recommendations?: { nodes?: { mediaRecommendation?: Raw | null }[] | null } | null;
 };
 
@@ -186,6 +186,7 @@ function toAnime(m: Raw): Anime {
         role: e.role,
         voiceActor: e.voiceActors?.[0]?.name?.full,
       })),
+    hasSeasons: (m.relations?.edges ?? []).some((e) => isStep(e.relationType) && e.node?.type !== "MANGA"),
     relations: (m.relations?.edges ?? [])
       // Relations also list the source manga and novels.
       .filter((e) => e.node && e.node.type !== "MANGA").slice(0, 12).map((e) => toAnime(e.node!)),
@@ -246,5 +247,82 @@ export async function fetchAnimeById(id: number): Promise<Anime | null> {
     return data.Media ? toAnime(data.Media) : null;
   } catch {
     return null;
+  }
+}
+
+/* Franchises: AniList links each title only to its neighbours, so season 1
+   doesn't know about season 3. Follow the prequels and sequels to the end. */
+
+const CHAIN_QUERY = /* GraphQL */ `
+  query AnimeChain($ids: [Int]) {
+    Page(perPage: 25) {
+      media(id_in: $ids, type: ANIME) {
+        id
+        relations { edges { relationType(version: 2) node {
+          id type
+          relations { edges { relationType(version: 2) node { id type } } }
+        } } }
+      }
+    }
+  }
+`;
+const BY_IDS_QUERY = /* GraphQL */ `
+  query AnimeByIds($ids: [Int]) {
+    Page(perPage: 25) { media(id_in: $ids, type: ANIME) { ${ANIME_FIELDS} } }
+  }
+`;
+const CHAIN_LIMIT = 24;
+const CHAIN_TTL = 24 * 60 * 60_000;
+/** Every member of a franchise points at the same list. */
+const chains = new Map<number, { until: number; titles: Promise<Anime[]> }>();
+
+const isStep = (type?: string | null) => type === "PREQUEL" || type === "SEQUEL";
+type PageOf = { Page?: { media?: Raw[] | null } };
+
+async function loadChain(start: number): Promise<Anime[]> {
+  const members = new Set([start]);
+  const expanded = new Set<number>();
+  const walk = (media: Raw) => {
+    // Past AniList's nesting limit lists come back empty: those get their own request.
+    if (!media.relations?.edges?.length) return;
+    expanded.add(media.id);
+    for (const { relationType, node } of media.relations.edges) {
+      if (!node || node.type === "MANGA" || !isStep(relationType)) continue;
+      members.add(node.id);
+      walk(node);
+    }
+  };
+  for (let next = [start]; next.length && members.size < CHAIN_LIMIT; next = [...members].filter((id) => !expanded.has(id))) {
+    const { Page } = await gql<PageOf>(CHAIN_QUERY, { ids: next.slice(0, 25) });
+    Page?.media?.forEach(walk);
+    next.forEach((id) => expanded.add(id));
+  }
+  const { Page } = await gql<PageOf>(BY_IDS_QUERY, { ids: [...members].slice(0, 25) });
+  // In the order they came out; unannounced dates last.
+  const date = ({ startDate: d }: Raw) => (d?.year ? d.year * 10_000 + (d.month ?? 12) * 100 + (d.day ?? 31) : Infinity);
+  const titles = (Page?.media ?? []).map((media) => ({ media, at: date(media) }));
+  return titles.sort((a, b) => (a.at === b.at ? 0 : a.at - b.at)).map(({ media }) => toAnime(media));
+}
+
+/** The whole story in release order, then side stories, specials and the rest. */
+export async function fetchFranchise(anime: Anime): Promise<Anime[]> {
+  const direct = anime.relations ?? [];
+  if (!anime.key.startsWith("al:") || !anime.hasSeasons) return direct;
+  let chain = chains.get(anime.id);
+  if (!chain || chain.until < Date.now()) {
+    const titles = loadChain(anime.id);
+    chain = { until: Date.now() + CHAIN_TTL, titles };
+    chains.set(anime.id, chain);
+    titles.then(
+      (list) => list.forEach((title) => chains.set(title.id, chain!)),
+      () => chains.delete(anime.id),
+    );
+  }
+  try {
+    const seasons = (await chain.titles).filter((title) => title.key !== anime.key);
+    const known = new Set(seasons.map((title) => title.key));
+    return [...seasons, ...direct.filter((title) => !known.has(title.key))];
+  } catch {
+    return direct;
   }
 }

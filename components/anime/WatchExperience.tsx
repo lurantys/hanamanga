@@ -119,7 +119,7 @@ export function WatchExperience({ anime, episodes }: { anime: Anime; episodes: E
           <Player
             anime={anime} episode={episode} episodes={episodes} prev={prev} next={next}
             status={status} error={ready?.error ?? "None of the servers responded. They may be busy right now."}
-            tracks={tracks} track={track?.id ?? "ssub"} source={source} notice={notice}
+            tracks={tracks} track={track?.id ?? "ssub"} source={source} skips={ready?.data?.skips} notice={notice}
             theater={theater} onTheater={() => setTheater((v) => !v)}
             onTrack={(id) => setPrefs({ track: id })} onSource={pickSource} onSourceFailed={onSourceFailed}
             onRetry={retry} onEpisode={select}

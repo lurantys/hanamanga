@@ -9,6 +9,7 @@ import {
   type AniListCharacter,
 } from "@/lib/anilist";
 import { fetchCatalogMangaWithFallback, isNotFoundError } from "@/lib/catalog";
+import { shareMetadata } from "@/lib/share/metadata";
 import { parseMangaId } from "@/lib/source";
 
 type CharactersPageProps = {
@@ -42,7 +43,7 @@ export async function generateMetadata({
   } catch {
     // fall back to generic title below
   }
-  return { title: `${title} | Hana` };
+  return shareMetadata(`/manga/${decodeURIComponent(id)}/characters`, `${title} | Hana`);
 }
 
 async function resolveAniListId(id: string): Promise<string | null> {

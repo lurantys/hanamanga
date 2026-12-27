@@ -45,3 +45,11 @@ export function isBotUserAgent(userAgent: string | null | undefined): boolean {
   if (!userAgent) return false;
   return BOT_PATTERN.test(userAgent);
 }
+
+/** Bots that fetch a link once, when someone shares it, to show its preview. */
+const PREVIEW_PATTERN =
+  /facebookexternalhit|twitterbot|slackbot|discordbot|telegrambot|linkedinbot|whatsapp|iframely|redditbot|skypeuripreview|mastodon|bluesky|cardyb|viber|pinterestbot|embedly/i;
+
+export function isPreviewBot(userAgent: string | null | undefined): boolean {
+  return Boolean(userAgent) && PREVIEW_PATTERN.test(userAgent!);
+}

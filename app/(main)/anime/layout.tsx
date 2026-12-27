@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
+import { shareMetadata } from "@/lib/share/metadata";
 
 /** The anime side is private: keep it out of search engines. */
 export const metadata: Metadata = {
-  title: "Hana Anime",
-  description: "Watch anime with Hana.",
+  ...shareMetadata("/anime", "Hana Anime", "Watch anime with Hana."),
   robots: { index: false, follow: false },
   alternates: { canonical: null },
 };

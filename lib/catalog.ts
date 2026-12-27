@@ -123,23 +123,6 @@ const cachedCatalogManga = stableCache(
   { revalidate: 21600 },
 );
 
-// A preview should not inherit the live catalog's 30-minute revalidation.
-// Cache only its small public metadata; reading-list cookies never enter it.
-export const fetchCatalogMangaForPreview = stableCache(
-  async (id: string) => {
-    const manga = await fetchCatalogMangaUncached(id);
-    return {
-      title: manga.title,
-      description: manga.description,
-      genres: manga.genres,
-      status: manga.status,
-      coverUrl: manga.coverUrl,
-    };
-  },
-  ["catalog-preview-al-v2"],
-  { revalidate: 604800 },
-);
-
 /**
  * Last-known-good copies of catalog manga. When an upstream provider goes
  * down past the revalidate window (unstable_cache throws on failed

@@ -1,17 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { shareMetadata } from "@/lib/share/metadata";
 import { SITE_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "About | Hana",
-  description:
-    "About Hana — a modern manga, manhwa, manhua, and webtoon reader.",
-  openGraph: {
-    title: "About | Hana",
-    description:
-      "About Hana — a modern manga, manhwa, manhua, and webtoon reader.",
-    url: `${SITE_URL}/about`,
-  },
+  ...shareMetadata("/about", "About | Hana", "About Hana — a modern manga, manhwa, manhua, and webtoon reader."),
   alternates: {
     canonical: `${SITE_URL}/about`,
   },

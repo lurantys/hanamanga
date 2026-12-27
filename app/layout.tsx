@@ -4,10 +4,12 @@ import { Geist, Zen_Kaku_Gothic_New } from "next/font/google";
 import { WipProvider } from "@/components/WipProvider";
 import { NavigationLoader } from "@/components/NavigationLoader";
 import { AuthProvider } from "@/lib/auth";
+import { fixedCardUrl } from "@/lib/share/metadata";
 import { SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 const siteUrl = SITE_URL;
+const shareImage = { url: fixedCardUrl("home"), width: 1200, height: 630, type: "image/jpeg", alt: "Hana" };
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -49,12 +51,14 @@ export const metadata: Metadata = {
     title: "Hana | Manga & Webtoon Reader",
     description:
       "Read manga, manhwa, manhua, and webtoons online with Hana. Discover new series and keep your reading in one place.",
+    images: [shareImage],
   },
   twitter: {
     card: "summary_large_image",
     title: "Hana | Manga & Webtoon Reader",
     description:
       "Read manga, manhwa, manhua, and webtoons online with Hana. Discover new series and keep your reading in one place.",
+    images: [shareImage],
   },
   alternates: {
     canonical: siteUrl,

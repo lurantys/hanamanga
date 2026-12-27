@@ -13,14 +13,21 @@ import {
 } from "@/lib/genres";
 import type { Manga } from "@/lib/mangadex";
 import { fetchBrowseCatalog } from "@/lib/catalog";
-
-export const metadata: Metadata = {
-  title: "Browse | Hana",
-  description:
-    "Browse the manga catalog — sort by popularity, trending, or rating and filter by genre, status, and content rating.",
-};
+import { pathWith, shareMetadata } from "@/lib/share/metadata";
+import { shareTarget } from "@/lib/share/target";
 
 type QueryParams = Record<string, string | string[] | undefined>;
+
+export async function generateMetadata({ searchParams }: { searchParams: Promise<QueryParams> }): Promise<Metadata> {
+  const path = pathWith("/browse", await searchParams, ["genres", "genre"]);
+  const target = shareTarget(path);
+  if (target.kind === "genre") {
+    const genres = target.genres.join(" & ");
+    return shareMetadata(path, `${genres} | Hana`, `Browse ${genres} manga, manhwa and manhua on Hana.`);
+  }
+  return shareMetadata("/browse", "Browse | Hana",
+    "Browse the manga catalog — sort by popularity, trending, or rating and filter by genre, status, and content rating.");
+}
 
 export default async function BrowsePage({
   searchParams,

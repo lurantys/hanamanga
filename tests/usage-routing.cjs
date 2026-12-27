@@ -39,7 +39,9 @@ const readerMatcher = new RegExp(`^(?:${config.matcher.find((m) => m.source === 
       headers: { 'user-agent': userAgent },
     }));
     assert.equal(response.status, 307);
-    assert.equal(response.headers.get('location'), 'https://hana.example/manga/al:123');
+    assert.equal(response.headers.get('location'), ['meta-externalagent/1.1', 'META-EXTERNALAGENT/1.1', 'Googlebot', 'bingbot'].includes(userAgent)
+      ? 'https://hana.example/manga/al:123'
+      : 'https://hana.example/share?path=%2Fread%2Fal%3A123%2Fchapter-1%3Ftracking%3D1');
   }
   for (const userAgent of ['Mozilla/5.0 Chrome/140.0 Safari/537.36', 'Mozilla/5.0 iPhone AppleWebKit/605.1.15 Safari/604.1']) {
     assert.equal(readerMatcher.test(userAgent), false, 'normal browsers must skip reader middleware');
@@ -73,6 +75,10 @@ const readerMatcher = new RegExp(`^(?:${config.matcher.find((m) => m.source === 
   assert.equal((await visit('/api/anime/stream?id=al:1')).status, 401);
   assert.equal((await visit('/anime', `${access.ACCESS_COOKIE}=forged`)).status, 307);
   assert.equal((await visit('/anime', `${access.ACCESS_COOKIE}=${access.accessPass()}`)).status, 200);
+  const shared = await proxy(new NextRequest('https://hana.example/watch/al:1?episode=2', { headers: { 'user-agent': 'Discordbot/2.0' } }));
+  assert.equal(shared.headers.get('location'), 'https://hana.example/share?path=%2Fwatch%2Fal%3A1%3Fepisode%3D2', 'previews get the card, not the invite page');
+  const bannedApi = await proxy(new NextRequest('https://hana.example/api/anime/stream?id=al:1', { headers: { 'user-agent': 'Discordbot/2.0' } }));
+  assert.equal(bannedApi.status, 401, 'a preview user agent never opens the anime API');
   const link = new URLSearchParams(access.mediaUrl({ url: 'https://cdn.example/a.ts' }).split('?')[1]);
   assert.equal(access.readMediaUrl(link).url, 'https://cdn.example/a.ts');
   link.set('url', 'http://169.254.169.254/');

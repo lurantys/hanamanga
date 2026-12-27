@@ -12,14 +12,20 @@ import {
   fetchCachedSearchCatalog,
 } from "@/lib/catalog";
 import type { Manga } from "@/lib/mangadex";
-
-export const metadata: Metadata = {
-  title: "Search | Hana",
-};
+import { pathWith, shareMetadata } from "@/lib/share/metadata";
+import { shareTarget } from "@/lib/share/target";
 
 const FIRST_PAGE = 24;
 
 type QueryParams = Record<string, string | string[] | undefined>;
+
+export async function generateMetadata({ searchParams }: { searchParams: Promise<QueryParams> }): Promise<Metadata> {
+  const path = pathWith("/search", await searchParams, ["q", "author"]);
+  const target = shareTarget(path);
+  return target.kind === "results" || target.kind === "author"
+    ? shareMetadata(path, `${target.query} | Hana`, `Manga ${target.kind === "author" ? "by" : "matching"} ${target.query} on Hana.`)
+    : shareMetadata("/search", "Search | Hana", "Find manga by title or author.");
+}
 
 export default async function SearchPage({
   searchParams,

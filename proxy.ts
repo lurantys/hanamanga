@@ -1,12 +1,20 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { isBotUserAgent } from "@/lib/bots";
+import { isBotUserAgent, isPreviewBot } from "@/lib/bots";
 import { ACCOUNT_MAINTENANCE } from "@/lib/account-status";
 import { ACCESS_COOKIE, animeMode, COOKIE_AGE, isPassValid, MARKER_COOKIE } from "@/lib/anime/access";
 
 const NOT_FOUND_PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Page not found | Hana</title>
 <body style="margin:0;min-height:100dvh;display:grid;place-items:center;background:#09090b;color:#fafafa;font:16px system-ui,sans-serif;text-align:center">
 <main><h1 style="font-size:1.5rem">Page not found</h1><a href="/" style="color:#f87171">Back to Hana</a></main></body></html>`;
+
+/** Shared links get a card for that exact page, which the bot could not open itself. */
+function sharePreview(request: NextRequest) {
+  const url = request.nextUrl.clone();
+  url.pathname = "/share";
+  url.search = `?path=${encodeURIComponent(request.nextUrl.pathname + request.nextUrl.search)}`;
+  return NextResponse.redirect(url, 307);
+}
 
 /** The anime side is off, open, or behind an invite code. */
 function guardAnime(request: NextRequest) {
@@ -18,6 +26,7 @@ function guardAnime(request: NextRequest) {
     // Not a rewrite: behind the HTTPS proxy Next would fetch it as an external site and fail.
     return new NextResponse(NOT_FOUND_PAGE, { status: 404, headers: { "Content-Type": "text/html; charset=utf-8" } });
   }
+  if (!isApi && isPreviewBot(request.headers.get("user-agent"))) return sharePreview(request);
   // Media links are signed, and may be on a hostname that doesn't get the cookie.
   if (pathname === "/api/anime/hls") {
     const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Range", "Access-Control-Max-Age": "86400" };
@@ -42,6 +51,8 @@ function guardAnime(request: NextRequest) {
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   if (/^\/(anime|watch|api\/anime)(\/|$)/.test(pathname)) return guardAnime(request);
+  const isPreview = isPreviewBot(request.headers.get("user-agent"));
+  if (isPreview && /^\/(read|account)(\/|$)/.test(pathname)) return sharePreview(request);
   if (pathname.startsWith("/read/")) {
     if (isBotUserAgent(request.headers.get("user-agent"))) {
       const mangaId = pathname.split("/")[2];
@@ -107,7 +118,7 @@ export const config = {
       has: [{
         type: "header",
         key: "user-agent",
-        value: ".*([Bb][Oo][Tt]|[Ss][Pp][Ii][Dd][Ee][Rr]|[Mm][Ee][Tt][Aa]-[Ee][Xx][Tt][Ee][Rr][Nn][Aa][Ll][Aa][Gg][Ee][Nn][Tt]|[Ff][Aa][Cc][Ee][Bb][Oo][Oo][Kk]|[Ww][Hh][Aa][Tt][Ss][Aa][Pp][Pp]|[Ii][Ff][Rr][Aa][Mm][Ee][Ll][Yy]|[Gg][Oo][Oo][Gg][Ll][Ee]).*",
+        value: ".*([Bb][Oo][Tt]|[Ss][Pp][Ii][Dd][Ee][Rr]|[Mm][Ee][Tt][Aa]-[Ee][Xx][Tt][Ee][Rr][Nn][Aa][Ll][Aa][Gg][Ee][Nn][Tt]|[Ff][Aa][Cc][Ee][Bb][Oo][Oo][Kk]|[Ww][Hh][Aa][Tt][Ss][Aa][Pp][Pp]|[Ii][Ff][Rr][Aa][Mm][Ee][Ll][Yy]|[Gg][Oo][Oo][Gg][Ll][Ee]|[Mm]astodon|[Bb]luesky|[Cc]ardyb|[Vv]iber|[Ss]kype[Uu]ri[Pp]review|[Ee]mbedly).*",
       }],
     },
   ],

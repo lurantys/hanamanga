@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { read, subscribe, write } from "./storage";
 import type { TrackId } from "./stream";
+import type { UpscalePref } from "./upscale";
 
 export type SubtitleStyle = {
   size: number; // 1 = default
@@ -24,6 +25,9 @@ export type PlayerPrefs = {
   autoplayNext: boolean;
   autoSkip: boolean;
   ambient: boolean;
+  upscale: UpscalePref;
+  /** Upscaled height; 0 = match the screen. */
+  upscaleTo: 0 | 1440 | 2160;
 };
 
 const KEY = "hana-anime:player";
@@ -31,7 +35,7 @@ export const DEFAULT_STYLE: SubtitleStyle = { size: 1, color: "white", backgroun
 const DEFAULTS: PlayerPrefs = {
   volume: 1, muted: false, speed: 1, quality: 0, track: "ssub", source: null,
   subtitles: { sub: "english", dub: "off" }, style: DEFAULT_STYLE,
-  autoplayNext: true, autoSkip: false, ambient: true,
+  autoplayNext: true, autoSkip: false, ambient: true, upscale: "off", upscaleTo: 0,
 };
 
 let last: { stored: unknown; value: PlayerPrefs } | null = null;

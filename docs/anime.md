@@ -46,3 +46,12 @@ way. AniList does the rest: details, seasons, search, trending, genres and newes
 requests a minute for the whole server, so results are kept on disk.
 
 Optional: `MIRURO_MIRRORS`, `CONSUMET_BASE_URL`, `HANA_ANIME_TEST_STREAMS=1`.
+
+## Upscaling
+
+Player settings > Upscaling. It runs Anime4K (`anime4k-webgpu`) on the viewer's
+graphics chip through WebGPU and draws the result on a canvas over the video, so the
+server does no extra work. The model file is only downloaded when someone turns it on.
+Presets, their cost and the choice Auto makes are in `lib/anime/upscale.ts`; the
+graphics work is in `components/anime/player/upscaler.ts`. Auto times the device once
+and remembers it. When too many frames are skipped, the preset steps down by itself.

@@ -31,6 +31,7 @@ export const DefaultViewIcon = icon(<><rect x="2.5" y="5" width="19" height="14"
 export const EpisodesIcon = icon(<><rect x="3" y="9" width="14" height="11" rx="2" /><path d="M7 5.5h12a2 2 0 0 1 2 2V16" /></>);
 export const GaugeIcon = icon(<><path d="M4.5 18.5a9.5 9.5 0 1 1 15 0" /><path d="m12 14 4-5" /></>);
 export const SlidersIcon = icon(<path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5" />);
+export const SparkleIcon = icon(<><path d="M11 4.5 12.8 9.7 18 11.5l-5.2 1.8L11 18.5l-1.8-5.2L4 11.5l5.2-1.8z" /><path d="M19 3v4M17 5h4M19 17v4M17 19h4" /></>);
 export const AudioIcon = icon(<path d="M4 10v4M8 6.5v11M12 4v16M16 8v8M20 10.5v3" />);
 export const ServerIcon = icon(<><rect x="3" y="4" width="18" height="7" rx="2" /><rect x="3" y="13" width="18" height="7" rx="2" /><path d="M7 7.5h.01M7 16.5h.01" /></>);
 export const KeyboardIcon = icon(<><rect x="2.5" y="6" width="19" height="12" rx="2.5" /><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8" /></>);

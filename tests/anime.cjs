@@ -126,5 +126,18 @@ function load(file, mocks = {}, globals = {}) {
   assert.equal((await withBackdrop({ ...old, id: 999 })).bannerUrl, 'old');
   assert.ok(tmdbCanList({ sort: 'top', format: 'MOVIE' }));
   for (const o of [{ genres: ['Mecha'] }, { format: 'OVA' }, { sort: 'newest' }, { season: 'FALL' }, { status: 'RELEASING' }]) assert.ok(!tmdbCanList(o));
-  console.log('Anime checks passed: ending times, watched marks, franchises, rate limit');
+  // Upscaling picks a preset the device can play.
+  const { planUpscale, pickTier, lowerTier } = load('lib/anime/upscale.ts');
+  const hd = { width: 1280, height: 720 }, full = { width: 1920, height: 1080 };
+  assert.deepEqual(planUpscale(full, 0, 1964), { target: 2160, from: 1080, passes: 1, output: { width: 3840, height: 2160 } });
+  assert.equal(planUpscale(full, 0, 1080).target, 1440);
+  assert.equal(planUpscale(hd, 1440, 0).passes, 1);
+  assert.equal(planUpscale(hd, 2160, 0).passes, 2);
+  assert.deepEqual(planUpscale({ width: 1920, height: 1036 }, 2160, 0).output, { width: 3840, height: 2072 }, 'keeps the shape of films');
+  assert.equal(planUpscale({ width: 3840, height: 2160 }, 2160, 0), null, 'nothing to add');
+  assert.deepEqual([0.5, 2, 8, 14, 60].map(ms => pickTier(full, 1, ms)), ['ultra', 'high', 'balanced', 'light', null]);
+  assert.equal(pickTier(full, 1, 2, 'balanced'), 'balanced', 'stays under a learned limit');
+  assert.equal(lowerTier('ultra'), 'high');
+  assert.equal(lowerTier('light'), null);
+  console.log('Anime checks passed: ending times, watched marks, franchises, rate limit, upscaling');
 })().catch(error => { console.error(error); process.exitCode = 1; });

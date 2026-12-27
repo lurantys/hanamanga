@@ -8,6 +8,7 @@ import { completeEpisode, getWatched, isWatched, saveHeroSnapshot, savePosition 
 import { finishedAt, mergeSkips } from "@/lib/anime/skips";
 import type { Playback, StreamSource, TrackId } from "@/lib/anime/stream";
 import type { Anime, EpisodeInfo, SkipSegment } from "@/lib/anime/types";
+import { TIERS, tierLabel } from "@/lib/anime/upscale";
 import { ctaPrimary, ctaSecondary, focusRing } from "@/lib/ui";
 import { CloseIcon } from "@/components/icons";
 import { LoadingIcon } from "@/components/LoadingIcon";
@@ -15,11 +16,12 @@ import { EpisodeRail } from "./EpisodeRail";
 import {
   AudioIcon, DefaultViewIcon, EpisodesIcon, ExitFullscreenIcon, FullscreenIcon, GaugeIcon, KeyboardIcon, MutedIcon,
   NextIcon, PauseIcon, PipIcon, PlayIcon, PrevIcon, ReplayIcon, SeekIcon, ServerIcon, SettingsIcon, SlidersIcon,
-  SubtitlesIcon, TheaterIcon, VolumeIcon, VolumeLowIcon,
+  SparkleIcon, SubtitlesIcon, TheaterIcon, VolumeIcon, VolumeLowIcon,
 } from "./icons";
 import { chaptersFor, cuesAt, formatTime, SKIP_LABEL, type CueLine } from "./media";
 import { MenuChoice, MenuHeader, MenuOption, MenuPanel, MenuRow, MenuToggle } from "./Menu";
 import { Timeline } from "./Timeline";
+import { useUpscaler, type UpscaleStatus } from "./useUpscaler";
 
 export const TRACK_LABEL: Record<TrackId, string> = { ssub: "Subtitled", sub: "Hard subs", dub: "Dubbed" };
 
@@ -33,7 +35,7 @@ const SHORTCUTS: [string, string][] = [
   ["< / >", "Slower or faster"], ["0 – 9", "Jump to 0–90%"], ["Hold", "Play at 2× speed"],
 ];
 
-type Page = "root" | "quality" | "speed" | "subtitles" | "style" | "audio" | "server" | "shortcuts";
+type Page = "root" | "quality" | "upscale" | "speed" | "subtitles" | "style" | "audio" | "server" | "shortcuts";
 type Level = { height: number; index: number; bitrate: number };
 type Toast = { id: number; text: string; action?: { label: string; run: () => void } };
 
@@ -153,6 +155,7 @@ export function Player(props: PlayerProps) {
   /* ---------- feedback ---------- */
 
   const say = (text: string, action?: Toast["action"]) => setToast({ id: nextId.current++, text, action });
+  const upscaler = useUpscaler({ videoRef, sourceKey, active: started && !pip, say });
   const pulse = (icon: ReactNode) => setBezel({ id: nextId.current++, icon });
   const wake = () => {
     setIdle(false);
@@ -661,6 +664,11 @@ export function Player(props: PlayerProps) {
         >
           {subtitle && <track key={subtitle.url} ref={subtitleRef} kind="subtitles" src={subtitle.url} srcLang={subtitle.lang} label={subtitle.label} onLoad={() => sync()} onError={() => say("Subtitles didn’t load. Another server may have them.")} />}
         </video>
+        {/* Upscaled copy of the picture, over the video it is made from */}
+        <canvas
+          ref={upscaler.canvasRef} aria-hidden data-upscaled={upscaler.status.state === "on" || undefined}
+          className={`pointer-events-none absolute inset-0 h-full w-full object-contain ${upscaler.status.state === "on" ? "" : "invisible"}`}
+        />
 
         {/* Still while the first frame loads */}
         <div aria-hidden className={`pointer-events-none absolute inset-0 transition-opacity duration-500 ${started ? "opacity-0" : "opacity-100"}`}>
@@ -804,6 +812,7 @@ export function Player(props: PlayerProps) {
               <>
                 <MenuHeader title="Settings" />
                 <MenuRow icon={<SlidersIcon className="h-4 w-4" />} label="Quality" value={qualityLabel} onClick={() => openPage("quality")} />
+                <MenuRow icon={<SparkleIcon className="h-4 w-4" />} label="Upscaling" value={upscaleLabel(upscaler.supported, prefs.upscale, upscaler.status)} onClick={() => openPage("upscale")} />
                 <MenuRow icon={<GaugeIcon className="h-4 w-4" />} label="Speed" value={prefs.speed === 1 ? "Normal" : `${prefs.speed}×`} onClick={() => openPage("speed")} />
                 <MenuRow icon={<SubtitlesIcon className="h-4 w-4" />} label="Subtitles" value={subtitle?.label ?? "Off"} onClick={() => openPage("subtitles")} />
                 <MenuRow icon={<AudioIcon className="h-4 w-4" />} label="Audio" value={audio.list.find((a) => a.index === audio.active)?.key ?? TRACK_LABEL[track]} onClick={() => openPage("audio")} />
@@ -816,6 +825,22 @@ export function Player(props: PlayerProps) {
                   <div role="separator" className="my-1.5 h-px bg-white/10" />
                   <MenuRow icon={<KeyboardIcon className="h-4 w-4" />} label="Keyboard shortcuts" onClick={() => openPage("shortcuts")} />
                 </div>
+              </>
+            )}
+            {menu.page === "upscale" && (
+              <>
+                <MenuHeader title="Upscaling" onBack={() => openPage("root", true)} />
+                {upscaler.supported ? (
+                  <>
+                    <MenuOption selected={prefs.upscale === "off"} onClick={() => setPrefs({ upscale: "off" })}>Off</MenuOption>
+                    <MenuOption selected={prefs.upscale === "auto"} hint="Best for this device" onClick={() => setPrefs({ upscale: "auto" })}>Auto</MenuOption>
+                    {TIERS.map((t) => <MenuOption key={t.id} selected={prefs.upscale === t.id} hint={t.hint} onClick={() => setPrefs({ upscale: t.id })}>{t.label}</MenuOption>)}
+                    <MenuChoice label="Sharpen up to" value={prefs.upscaleTo} onChange={(upscaleTo) => setPrefs({ upscaleTo })} options={[{ value: 0, label: "My screen" }, { value: 1440, label: "2K" }, { value: 2160, label: "4K" }]} />
+                    <p role="status" className="px-3 pb-2 pt-1 text-xs leading-relaxed text-zinc-500">{upscaleNote(upscaler.status)}</p>
+                  </>
+                ) : (
+                  <p className="px-3 pb-3 pt-1 text-xs leading-relaxed text-zinc-500">This browser can’t do it. Try an up-to-date Chrome or Edge, or Safari 26 and later.</p>
+                )}
               </>
             )}
             {menu.page === "quality" && (
@@ -911,6 +936,24 @@ export function Player(props: PlayerProps) {
 /** Best level at or below the wanted height, else the smallest there is. */
 function pickLevel(levels: Level[], height: number): number {
   return (levels.find((l) => l.height <= height) ?? levels[levels.length - 1])?.index ?? -1;
+}
+
+const RESOLUTION: Record<number, string> = { 1440: "2K", 2160: "4K" };
+
+function upscaleLabel(supported: boolean, pref: PlayerPrefs["upscale"], status: UpscaleStatus) {
+  if (!supported) return "Not available";
+  if (pref === "off") return "Off";
+  if (status.state === "error") return "Not running";
+  if (status.state === "on") return `${tierLabel(status.tier)} · ${RESOLUTION[status.target]}`;
+  return pref === "auto" ? "Auto" : tierLabel(pref);
+}
+
+function upscaleNote(status: UpscaleStatus) {
+  if (status.state === "on") return `Now showing ${status.from}p in ${RESOLUTION[status.target]} with ${tierLabel(status.tier)}.`;
+  if (status.state === "loading") return "Getting ready. This takes longer the first time.";
+  if (status.state === "sharp") return "This video already has enough detail for that size.";
+  if (status.state === "error") return status.message;
+  return "Runs on your own graphics chip and uses more battery.";
 }
 
 function Subtitles({ cues, prefs, raised }: { cues: CueLine[]; prefs: PlayerPrefs; raised: boolean }) {

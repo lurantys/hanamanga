@@ -558,7 +558,7 @@ export default async function MangaPage({ params }: MangaPageProps) {
             {chapterSource ? (
               <span className="text-sm text-zinc-500">
                 {readingOrder.length.toLocaleString()} chapters in English
-                {" \u00b7 "}{chapterSource.source === "atsu" ? "Atsu" : "WeebCentral"}
+                {" \u00b7 "}{chapterSource.source === "atsu" ? "Atsu" : chapterSource.source === "kakalot" ? "MangaKakalot" : "WeebCentral"}
               </span>
             ) : null}
             {atsuId && (

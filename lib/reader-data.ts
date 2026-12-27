@@ -2,8 +2,18 @@ import { notFound } from "next/navigation";
 import { buildAtsuReader, primaryScanlator, type AtsuChapter } from "@/lib/atsu";
 import { withDeadline } from "@/lib/deadline";
 import { fetchCatalogMangaWithFallback, isNotFoundError } from "@/lib/catalog";
-import { getChapterSource, type ChapterSource } from "@/lib/read";
+import { getChapterSource, getProviderChapters, type ChapterSource } from "@/lib/read";
 import { fetchWeebPages } from "@/lib/weebcentral";
+import { fetchKakalotPages, KAKALOT_ID } from "@/lib/mangakakalot";
+
+const WEEB_ID = /^[A-Z0-9]{26}$/;
+
+/** The provider a saved chapter ID came from, when it is not Atsu's. */
+function providerOf(chapterId: string): "weebcentral" | "kakalot" | null {
+  if (WEEB_ID.test(chapterId)) return "weebcentral";
+  if (KAKALOT_ID.test(chapterId)) return "kakalot";
+  return null;
+}
 
 type ReaderPage = {
   id: string;
@@ -46,7 +56,7 @@ function selectChapter(list: ChapterSource, id: string, number?: number): AtsuCh
 async function loadChapter(mangaId: string, chapterId: string, chapterNumber?: number, alternateOnly = false): Promise<ReaderProps> {
   const [manga, list] = await Promise.all([
     fetchCatalogMangaWithFallback(mangaId),
-    getChapterSource(mangaId, alternateOnly || /^[A-Z0-9]{26}$/.test(chapterId)),
+    getChapterSource(mangaId, alternateOnly || providerOf(chapterId) !== null),
   ]);
   if (!list) throw new Error("No chapters available for this title");
   const legacy = /^c(\d+(?:\.\d+)?)$/.exec(chapterId);
@@ -73,29 +83,40 @@ async function loadChapter(mangaId: string, chapterId: string, chapterNumber?: n
     }
   }
 
-  const alternate = list.source === "weebcentral" ? list : await getChapterSource(mangaId, true);
-  const chapter = alternate && selectChapter(alternate, chapterId, target?.number ?? hint);
-  if (!alternate || !chapter || !/^[A-Z0-9]{26}$/.test(chapter.id)) {
+  const alternate = list.source !== "atsu" ? list : await getChapterSource(mangaId, true);
+  let number = target?.number ?? hint;
+  // A link saved while the other provider was further ahead: find its number there.
+  const savedFrom = providerOf(chapterId);
+  if (alternate && number == null && savedFrom && savedFrom !== alternate.source) {
+    const saved = await getProviderChapters(mangaId, savedFrom);
+    number = saved?.chapters.find((chapter) => chapter.id === chapterId)?.number ?? undefined;
+  }
+  const chapter = alternate && selectChapter(alternate, chapterId, number);
+  if (!alternate || alternate.source === "atsu" || !chapter || providerOf(chapter.id) !== alternate.source) {
     throw new Error("Requested chapter is unavailable");
   }
-  const images = await withDeadline(
-    fetchWeebPages(`https://weebcentral.com/chapters/${chapter.id}`), 15000, "WeebCentral pages",
-  );
+  const kakalotChapter = KAKALOT_ID.exec(chapter.id)?.[1];
+  const images = alternate.source === "kakalot"
+    ? await withDeadline(fetchKakalotPages(alternate.kakalotSlug ?? "", kakalotChapter ?? ""), 15000, "MangaKakalot pages")
+    : await withDeadline(fetchWeebPages(`https://weebcentral.com/chapters/${chapter.id}`), 15000, "WeebCentral pages");
   if (!images.length) throw new Error("No pages available");
+  const pageUrl = (i: number) => alternate.source === "kakalot"
+    ? `/api/kakalot-image/${alternate.kakalotSlug}/${kakalotChapter}/${i}`
+    : `/api/chapter-image/${chapter.id}/${i}`;
   const href = (item?: AtsuChapter) => item
     ? `/read/${manga.id}/${item.id}` + (item.number != null ? `?chapter=${item.number}` : "")
     : null;
   const index = alternate.chapters.indexOf(chapter);
   return {
     ...metadata,
-    source: "weebcentral",
+    source: alternate.source,
     currentChapterId: chapter.id,
     chapterLabel: chapter.title ?? "Chapter",
     chapterNumber: chapter.number,
     chapters: alternate.chapters.map(({ id, title, number }) => ({ id, label: title ?? "Chapter", number })),
     pages: images.map((_, i) => ({
       id: chapter.id + "-" + i,
-      image: `/api/chapter-image/${chapter.id}/${i}`,
+      image: pageUrl(i),
     })),
     prevHref: href(alternate.chapters[index - 1]),
     nextHref: href(alternate.chapters[index + 1]),

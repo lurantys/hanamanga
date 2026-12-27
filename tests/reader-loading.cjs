@@ -23,7 +23,13 @@ assert.deepEqual(pageLoadOrder(0, 15), [0, 1, 2, 3, 4]);
 assert.deepEqual(pageLoadOrder(14, 15, 2), [14, 13, 12, 11, 10]);
 const stableCacheMock = { stableCache: (fn) => fn };
 const deadline = load('lib/deadline.ts', {});
-function scenario({ atsuDown = false, atsuWorks = false, mangaId = 'al:1', chapterId = 'atsu-chapter', hint } = {}) {
+const kakalotList = {
+  source: 'kakalot', kakalotSlug: 'the-devil-butler', scanlators: [], chapters: [
+    { id: 'kk-chapter-1', number: 1, title: 'Chapter 1' },
+    { id: 'kk-chapter-2', number: 2, title: 'Chapter 2' },
+  ],
+};
+function scenario({ atsuDown = false, atsuWorks = false, mangaId = 'al:1', chapterId = 'atsu-chapter', hint, kakalot = false } = {}) {
   let atsuRead;
   const reader = load('lib/reader-data.ts', {
     '@/lib/stable-cache': stableCacheMock,
@@ -46,8 +52,20 @@ function scenario({ atsuDown = false, atsuWorks = false, mangaId = 'al:1', chapt
       assert.equal(url, 'https://weebcentral.com/chapters/' + expected);
       return ['https://example.org/1.png'];
     } },
+    '@/lib/mangakakalot': {
+      KAKALOT_ID: /^kk-(chapter-[a-z0-9-]+)$/i,
+      fetchKakalotPages: async (slug, chapter) => {
+        assert.equal(slug, 'the-devil-butler');
+        return [`https://img-r1.2xstorage.com/${slug}/${chapter}/0.webp`];
+      },
+    },
     '@/lib/read': {
+      getProviderChapters: async (_, source) => {
+        assert.equal(source, 'weebcentral', 'only a saved WeebCentral link needs its own list here');
+        return { source: 'weebcentral', scanlators: [], chapters: [{ id: '01J76XZ98RP72RJHAFQX6QV1TB', number: 2 }] };
+      },
       getChapterSource: async (_, alternate) => {
+        if ((atsuDown || alternate) && kakalot) return kakalotList;
         if (atsuDown || alternate) return {
           source: 'weebcentral', scanlators: [], chapters: [
             { id: '01J76XZ98RP72RJHAFQX6QV1TA', number: 1, title: 'Day 1' },
@@ -206,6 +224,80 @@ function scenario({ atsuDown = false, atsuWorks = false, mangaId = 'al:1', chapt
       './anilist': { fetchAniListById: async ref => { assert.equal(ref, '132288'); return al; } },
     });
     assert.deepEqual(await catalog.fetchCatalogManga(saved.id), { ...al, id: saved.id });
+  }
+  {
+    // Kakalot chapters load through its own image route.
+    const latest = await scenario({ kakalot: true, atsuDown: true, chapterId: 'kk-chapter-2' }).run();
+    assert.equal(latest.source, 'kakalot');
+    assert.equal(latest.prevHref, '/read/al:1/kk-chapter-1?chapter=1');
+    assert.deepEqual(latest.pages.map((page) => page.image), ['/api/kakalot-image/the-devil-butler/chapter-2/0']);
+    // A WeebCentral link saved before Kakalot pulled ahead opens the same chapter there.
+    const moved = await scenario({ kakalot: true, chapterId: '01J76XZ98RP72RJHAFQX6QV1TB' }).run();
+    assert.equal(moved.currentChapterId, 'kk-chapter-2');
+  }
+  {
+    // The more caught-up of WeebCentral and Kakalot is used; ties keep WeebCentral.
+    const lists = { weeb: null, kakalot: null };
+    const read = load('lib/read.ts', {
+      react: { cache: (fn) => fn }, '@/lib/stable-cache': stableCacheMock, './deadline': deadline,
+      './home-row': {}, './ttl-cache': ttlCache, './source': load('lib/source.ts', {}), './anilist': {},
+      './atsu': {},
+      './catalog': { aniListRef: async () => '1', fetchCatalogMangaWithFallback: async () => ({ title: 'The Devil Butler' }) },
+      './weebcentral': { getWeebLookupData: async () => ({ chapters: lists.weeb }) },
+      './mangakakalot': {
+        findKakalotSlug: async () => 'the-devil-butler',
+        fetchKakalotChapters: async () => lists.kakalot,
+      },
+    });
+    const rows = (...numbers) => numbers.map((number) => ({ id: `id-${number}`, label: `Chapter ${number}`, number, slug: `chapter-${number}` }));
+    lists.weeb = rows(1, 936); lists.kakalot = rows(1, 954);
+    assert.equal((await read.getChapterSource('al:1', true)).source, 'kakalot');
+    lists.weeb = rows(1, 954);
+    assert.equal((await read.getChapterSource('al:1', true)).source, 'weebcentral');
+    lists.weeb = []; lists.kakalot = rows(3);
+    const only = await read.getChapterSource('al:1', true);
+    assert.equal(only.source, 'kakalot');
+    assert.equal(only.kakalotSlug, 'the-devil-butler');
+  }
+  {
+    const kakalot = load('lib/mangakakalot.ts', { './title': titleMatching });
+    const urls = [];
+    try {
+      global.fetch = async (url, init) => {
+        urls.push([String(url), init?.headers?.Referer]);
+        return new Response(`<img src="https://img-r1.2xstorage.com/the-devil-butler/954/0.webp"/>
+          <img src="https://img-r1.2xstorage.com/the-devil-butler/954/1.webp"/>
+          <img src="https://img-r1.2xstorage.com/other-series/1/0.webp"/>
+          <img src="https://cdn.example.org/the-devil-butler/954/ad.webp"/>`);
+      };
+      assert.deepEqual(await kakalot.fetchKakalotPages('the-devil-butler', 'chapter-954'), [
+        'https://img-r1.2xstorage.com/the-devil-butler/954/0.webp',
+        'https://img-r1.2xstorage.com/the-devil-butler/954/1.webp',
+      ], 'only this series\' pages on the image CDN');
+      assert.deepEqual(await kakalot.fetchKakalotPages('../x', 'chapter-1'), []);
+      assert.equal(urls.length, 1);
+    } finally {
+      global.fetch = originalFetch;
+    }
+    const handler = load('app/api/kakalot-image/[slug]/[chapter]/[page]/route.ts', {
+      '@/lib/mangakakalot': {
+        fetchKakalotPages: async () => ['https://img-r1.2xstorage.com/the-devil-butler/954/0.webp'],
+        fetchKakalotImage: async (url) => {
+          assert.equal(url, 'https://img-r1.2xstorage.com/the-devil-butler/954/0.webp');
+          return new Response('img', { headers: { 'Content-Type': 'image/webp' } });
+        },
+      },
+    });
+    const serve = (slug, chapter, page) => handler.GET(new Request('https://hana.test'), {
+      params: Promise.resolve({ slug, chapter, page }),
+    });
+    assert.equal((await serve('the-devil-butler', 'chapter-954', '-1')).status, 400);
+    assert.equal((await serve('..', 'chapter-954', '0')).status, 400);
+    assert.equal((await serve('the-devil-butler', 'secret', '0')).status, 400);
+    assert.equal((await serve('the-devil-butler', 'chapter-954', '1')).status, 404);
+    assert.equal(await (await serve('the-devil-butler', 'chapter-954', '0')).text(), 'img');
+    assert.throws(() => kakalot.fetchKakalotImage('https://evil.example.org/x.webp', AbortSignal.timeout(10)),
+      /Unexpected/, 'only the Kakalot CDN is fetched');
   }
   const never = new Promise(() => {});
   assert.equal(await deadline.withDeadline(never, 20, 'stuck').catch((error) => error.name), 'DeadlineError',

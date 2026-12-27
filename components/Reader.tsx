@@ -382,7 +382,7 @@ export function Reader({
     <div className="flex flex-wrap justify-center gap-3 text-sm text-red-400" onClick={(event) => event.stopPropagation()}>
       {source === "atsu" && chapterNumber != null && (
         <Link href={`/read/${mangaId}/${currentChapterId}?chapter=${chapterNumber}&source=weebcentral`} prefetch={false}>
-          Try WeebCentral
+          Try another source
         </Link>
       )}
       {atsuHref && <a href={atsuHref} target="_blank" rel="noreferrer">Open on Atsu</a>}

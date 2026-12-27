@@ -1,6 +1,7 @@
 import { withDeadline } from "./deadline";
 import { homeRow } from "./home-row";
 import { getWeebLookupData } from "./weebcentral";
+import { fetchKakalotChapters, findKakalotSlug } from "./mangakakalot";
 import { TtlCache } from "./ttl-cache";
 import { cache } from "react";
 import { stableCache } from "@/lib/stable-cache";
@@ -93,8 +94,10 @@ const cachedAtsuMatch = stableCache(
 export const getAtsuMatch = cache((mangaId: string) => cachedAtsuMatch(mangaId));
 
 export type ChapterSource = {
-  source: "atsu" | "weebcentral";
+  source: "atsu" | "weebcentral" | "kakalot";
   atsuId?: string;
+  /** MangaKakalot series slug, for its page images. */
+  kakalotSlug?: string;
   scanlators: { id: string; name: string }[];
   chapters: AtsuChapter[];
 };
@@ -122,6 +125,60 @@ const cachedWeebChapters = stableCache(
   { revalidate: 1800 },
 );
 
+const cachedKakalotChapters = stableCache(
+  async (id: string): Promise<ChapterSource | null> => {
+    const manga = await fetchCatalogManga(id);
+    const slug = await findKakalotSlug([manga.title, ...(manga.altTitles ?? [])]);
+    if (!slug) return null;
+    const chapters = await fetchKakalotChapters(slug);
+    if (!chapters.length) return null;
+    return {
+      source: "kakalot",
+      kakalotSlug: slug,
+      scanlators: [{ id: "kakalot", name: "MangaKakalot" }],
+      chapters: chapters.map((chapter, index) => ({
+        id: chapter.id,
+        title: chapter.label,
+        number: chapter.number,
+        createdAt: Date.parse(chapter.publishedAt ?? "") || 0,
+        scanlationMangaId: "kakalot",
+        index,
+        pageCount: 0, // Unknown until the chapter is opened.
+      })),
+    };
+  },
+  ["kakalot-chapters-v1"],
+  { revalidate: 1800 },
+);
+
+function latestChapter(list: ChapterSource | null): number {
+  let latest = -Infinity;
+  for (const chapter of list?.chapters ?? []) {
+    if (chapter.number != null && chapter.number > latest) latest = chapter.number;
+  }
+  return latest;
+}
+
+/**
+ * WeebCentral and MangaKakalot can each lag the other by dozens of chapters,
+ * so read from whichever has the newest one. A tie keeps WeebCentral.
+ */
+export function moreCaughtUp(weeb: ChapterSource | null, kakalot: ChapterSource | null): ChapterSource | null {
+  if (!weeb?.chapters.length) return kakalot?.chapters.length ? kakalot : null;
+  if (!kakalot?.chapters.length) return weeb;
+  return latestChapter(kakalot) > latestChapter(weeb) ? kakalot : weeb;
+}
+
+/** One provider's list, for chapter links saved while the other was in use. */
+export async function getProviderChapters(id: string, source: "weebcentral" | "kakalot"): Promise<ChapterSource | null> {
+  // A saved Atsu URL and a new AniList URL for the same series must reuse
+  // one chapter list. Keep the original ID on the reader's progress entry.
+  const ref = await aniListRef(id);
+  const key = ref ? `al:${ref}` : id;
+  const lookup = source === "kakalot" ? cachedKakalotChapters : cachedWeebChapters;
+  return withDeadline(lookup(key), 12000, `${source} lookup`).catch(() => null);
+}
+
 async function lookupChapters(id: string, alternate: boolean): Promise<ChapterSource | null> {
   if (!alternate) {
     const atsu = await withDeadline(getAtsuMatch(id), 6000, "Atsu lookup").catch(() => null);
@@ -134,11 +191,11 @@ async function lookupChapters(id: string, alternate: boolean): Promise<ChapterSo
       };
     }
   }
-  // A saved Atsu URL and a new AniList URL for the same series must reuse
-  // one chapter list. Keep the original ID on the reader's progress entry.
-  const ref = await aniListRef(id);
-  const key = ref ? `al:${ref}` : id;
-  return withDeadline(cachedWeebChapters(key), 12000, "WeebCentral lookup");
+  const [weeb, kakalot] = await Promise.all([
+    getProviderChapters(id, "weebcentral"),
+    getProviderChapters(id, "kakalot"),
+  ]);
+  return moreCaughtUp(weeb, kakalot);
 }
 
 // The home feed needs only recent chapter numbers and dates. Share those

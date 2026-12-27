@@ -8,6 +8,10 @@ import type { Playback } from "@/lib/anime/stream";
 import type { Anime, EpisodeInfo } from "@/lib/anime/types";
 import { formatLabel, statusLabel } from "@/lib/anime/types";
 import { focusRing } from "@/lib/ui";
+import { AuthButton } from "@/components/AuthButton";
+import { HeaderNav } from "@/components/HeaderNav";
+import { SearchBar } from "@/components/SearchBar";
+import { SectionToggle } from "@/components/SectionToggle";
 import { formatAirDate } from "./EpisodeList";
 import { ExpandableDescription } from "./ExpandableDescription";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
@@ -17,7 +21,7 @@ import { Player, TRACK_LABEL } from "./player/Player";
 
 type Result = { key: string; data?: Playback; error?: string };
 
-const iconButton = `inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-zinc-900/70 text-zinc-200 shadow-[0_8px_24px_rgba(0,0,0,0.35)] transition duration-200 active:scale-[0.97] hover:bg-zinc-800/80 hover:text-white disabled:pointer-events-none disabled:opacity-40 ${focusRing}`;
+const iconButton = `inline-flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-lg border border-white/10 bg-zinc-900/70 text-zinc-200 shadow-[0_8px_24px_rgba(0,0,0,0.35)] transition duration-200 active:scale-[0.97] hover:bg-zinc-800/80 hover:text-white disabled:pointer-events-none disabled:opacity-40 ${focusRing}`;
 
 /**
  * The watch page. Episodes change in place, so fullscreen, volume and the
@@ -99,21 +103,14 @@ export function WatchExperience({ anime, episodes }: { anime: Anime; episodes: E
   );
 
   return (
-    <div className="min-h-screen bg-zinc-950 pb-24">
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-zinc-950 md:bg-zinc-950/70 md:backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1680px] items-center gap-3 px-3 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] sm:px-5">
-          <Link href={`/anime/${anime.key}`} aria-label={`Back to ${anime.title}`} title="Back" className={iconButton}><ChevronLeftIcon /></Link>
-          <div className="min-w-0 flex-1">
-            <Link href={`/anime/${anime.key}`} className={`block truncate rounded text-sm font-bold text-white transition-colors hover:text-red-300 ${focusRing}`}>{anime.title}</Link>
-            <p className="truncate text-xs text-zinc-400">Episode {episode.number}{episodes.length > 1 ? ` of ${episodes.length.toLocaleString("en-US")}` : ""}</p>
+    <div className="bg-zinc-950">
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-zinc-950 pt-[env(safe-area-inset-top)] md:bg-zinc-950/70 md:backdrop-blur-xl">
+        <div className="mx-auto flex h-[60px] max-w-[1680px] items-center gap-3 px-3 sm:gap-6 sm:px-5">
+          <HeaderNav />
+          <div className="ml-auto flex items-center gap-3">
+            <SectionToggle className="max-sm:w-36" />
+            <div className="hidden items-center gap-3 lg:flex"><SearchBar /><AuthButton /></div>
           </div>
-          <button type="button" aria-label="Previous episode" title="Previous episode" disabled={prev === null} onClick={() => prev !== null && select(prev)} className={iconButton}><ChevronLeftIcon /></button>
-          <button
-            type="button" aria-label="Next episode" title="Next episode" disabled={!next} onClick={() => next && select(next.number)}
-            className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-red-500/40 bg-red-500/15 text-red-300 transition duration-200 active:scale-[0.97] hover:bg-red-500/25 disabled:pointer-events-none disabled:opacity-40 ${focusRing}`}
-          >
-            <ChevronRightIcon />
-          </button>
         </div>
       </header>
 
@@ -134,10 +131,24 @@ export function WatchExperience({ anime, episodes }: { anime: Anime; episodes: E
           <div className="px-5 pt-5 sm:px-0">
             <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
               <div key={episode.number} className="collection-reveal min-w-0 flex-1 basis-80">
+                <p className="mb-1.5 flex min-w-0 items-center gap-2 text-sm">
+                  <Link href={`/anime/${anime.key}`} className={`flex min-w-0 items-center gap-1 rounded font-semibold text-red-400 transition-colors hover:text-red-300 ${focusRing}`}>
+                    <ChevronLeftIcon className="h-4 w-4 shrink-0" /><span className="truncate">{anime.title}</span>
+                  </Link>
+                  <span className="shrink-0 text-zinc-500">Episode {episode.number}{episodes.length > 1 ? ` of ${episodes.length.toLocaleString("en-US")}` : ""}</span>
+                </p>
                 <h1 className="text-xl font-extrabold tracking-tight text-white md:text-2xl">{episode.title || `Episode ${episode.number}`}</h1>
                 <p className="mt-1 text-sm text-zinc-500">{meta || [formatLabel(anime.format), statusLabel(anime.status), anime.seasonYear].filter(Boolean).join(" · ")}</p>
               </div>
-              <LibraryButton anime={anime} />
+              <div className="flex items-center gap-2">
+                <LibraryButton anime={anime} />
+                {episodes.length > 1 && (
+                  <>
+                    <button type="button" aria-label="Previous episode" title="Previous episode" disabled={prev === null} onClick={() => prev !== null && select(prev)} className={iconButton}><ChevronLeftIcon /></button>
+                    <button type="button" aria-label="Next episode" title="Next episode" disabled={!next} onClick={() => next && select(next.number)} className={iconButton}><ChevronRightIcon /></button>
+                  </>
+                )}
+              </div>
             </div>
             {episode.synopsis && (
               <ExpandableDescription key={episode.number} text={episode.synopsis} className="mt-4 max-w-3xl text-sm leading-relaxed text-zinc-300" />

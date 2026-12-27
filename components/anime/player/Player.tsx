@@ -608,7 +608,7 @@ export function Player(props: PlayerProps) {
   const chrome = "player-chrome absolute inset-x-0 z-20";
 
   return (
-    <div className={`relative isolate ${menu ? "max-sm:z-40" : ""}`}>
+    <div className={`relative isolate ${menu ? "max-sm:z-50" : ""}`}>
       <canvas
         ref={ambientRef} width={32} height={18} aria-hidden
         className={`pointer-events-none absolute inset-0 -z-10 hidden h-full w-full scale-105 blur-3xl saturate-150 transition-opacity duration-1000 sm:block ${glow ? "opacity-45" : "opacity-0"}`}
@@ -666,7 +666,13 @@ export function Player(props: PlayerProps) {
 
         {/* Centre: spinner, feedback, touch controls */}
         <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-          {status !== "error" && (loading || waiting) && <span className="player-spinner text-red-500"><LoadingIcon className="h-12 w-12" /></span>}
+          {status !== "error" && loading && (
+            <span className="player-spinner relative flex h-20 w-20 items-center justify-center text-red-500">
+              <LoadingIcon className="absolute inset-0 h-20 w-20" />
+              <Image src="/logo-v2.png" alt="" width={48} height={48} className="h-12 w-12 object-contain motion-safe:animate-pulse" />
+            </span>
+          )}
+          {status === "ready" && !loading && waiting && <span className="player-spinner text-red-500"><LoadingIcon className="h-12 w-12" /></span>}
           {bezel && (
             <span key={bezel.id} aria-hidden onAnimationEnd={() => setBezel(null)} className="player-bezel absolute hidden h-20 w-20 items-center justify-center rounded-full bg-zinc-950/60 text-white sm:flex">
               {bezel.icon}

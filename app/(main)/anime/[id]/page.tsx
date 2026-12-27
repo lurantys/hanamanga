@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { AnimeRow } from "@/components/anime/AnimeRow";
 import { EpisodeList } from "@/components/anime/EpisodeList";
+import { ExternalLinks } from "@/components/anime/ExternalLinks";
 import { ExpandableDescription } from "@/components/anime/ExpandableDescription";
 import { LibraryButton } from "@/components/anime/LibraryButton";
 import { StarRating } from "@/components/StarRating";
@@ -12,7 +13,7 @@ import { WatchCta } from "@/components/anime/WatchCta";
 import { fetchAnimeByKey } from "@/lib/anime/catalog";
 import { ratingBadgeClass, ratingTextClass, ratingTier } from "@/lib/rating";
 import { getEpisodes } from "@/lib/anime/stream";
-import { cleanDescription, formatLabel, rating10, slimAnime, statusLabel, type Anime } from "@/lib/anime/types";
+import { cleanDescription, formatLabel, rating10, slimAnime, statusLabel, type Anime, type ExternalLink } from "@/lib/anime/types";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -88,17 +89,10 @@ export default async function AnimePage({ params }: Props) {
       {genre}
     </Link>
   ));
-  const links = [
-    ...(trailer ? [{ site: "Trailer", url: trailer }] : []),
-    ...(anime.externalLinks ?? []).slice(0, 6),
-  ].map((link) => (
-    <a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer" className={`${CHIP} inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs hover:border-white/30`}>
-      {link.site}
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3 w-3 text-zinc-500" aria-hidden>
-        <path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-      </svg>
-    </a>
-  ));
+  const links: ExternalLink[] = [
+    ...(trailer ? [{ site: "Trailer", url: trailer, type: "TRAILER", color: "#ef4444" }] : []),
+    ...(anime.externalLinks ?? []),
+  ];
 
   return (
     <main data-anime-details className="bg-zinc-950 pb-24">
@@ -142,7 +136,7 @@ export default async function AnimePage({ params }: Props) {
         {genres.length > 0 && <div className="mt-5 flex flex-wrap justify-center gap-1.5">{genres}</div>}
         <div className="mx-auto mt-6 space-y-3 rounded-2xl border border-white/[0.06] bg-white/[0.03] px-4 py-4 text-center">
           {anime.studio && <p className="text-sm text-zinc-200"><span className={`${LABEL} mr-2`}>Studio</span>{anime.studio}</p>}
-          {links.length > 0 && <div className="flex flex-wrap items-center justify-center gap-1.5"><span className={LABEL}>Also on</span>{links}</div>}
+          <ExternalLinks links={links} className="justify-center" />
           <p className="text-sm text-zinc-400">{facts.join(" · ")}</p>
         </div>
       </div>
@@ -175,7 +169,7 @@ export default async function AnimePage({ params }: Props) {
             {genres.length > 0 && <div className="flex flex-wrap gap-1.5">{genres}</div>}
             <div className="space-y-3">
               {anime.studio && <p className="text-sm text-zinc-200"><span className={`${LABEL} mr-2`}>Studio</span>{anime.studio}</p>}
-              {links.length > 0 && <div className="flex flex-wrap items-center gap-1.5"><span className={LABEL}>Also on</span>{links}</div>}
+              <ExternalLinks links={links} />
             </div>
           </div>
         </div>

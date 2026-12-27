@@ -31,7 +31,7 @@ export const ANIME_FIELDS = /* GraphQL */ `
   startDate { year month day }
   trailer { id site thumbnail }
   studios(isMain: true) { nodes { name } }
-  externalLinks { site url }
+  externalLinks { site url type color icon }
   streamingEpisodes { title thumbnail url site }
 `;
 
@@ -128,7 +128,7 @@ type Raw = {
   startDate?: { year?: number | null } | null;
   trailer?: { id?: string | null; site?: string | null } | null;
   studios?: { nodes?: { name?: string | null }[] | null } | null;
-  externalLinks?: { site?: string | null; url?: string | null }[] | null;
+  externalLinks?: { site?: string | null; url?: string | null; type?: string | null; color?: string | null; icon?: string | null }[] | null;
   streamingEpisodes?: { title?: string | null; thumbnail?: string | null; url?: string | null; site?: string | null }[] | null;
   characters?: { edges?: { role?: string | null; node?: { id?: number | null; name?: { full?: string | null } | null; image?: { large?: string | null } | null } | null; voiceActors?: { name?: { full?: string | null } | null }[] | null }[] | null } | null;
   relations?: { edges?: { node?: Raw | null }[] | null } | null;
@@ -167,7 +167,8 @@ function toAnime(m: Raw): Anime {
     studio: m.studios?.nodes?.[0]?.name ?? null,
     trailerId: m.trailer?.id,
     trailerSite: m.trailer?.site,
-    externalLinks: (m.externalLinks ?? []).filter((l) => l.site && l.url).map((l) => ({ site: l.site!, url: l.url! })),
+    externalLinks: (m.externalLinks ?? []).filter((l) => l.site && l.url)
+      .map((l) => ({ site: l.site!, url: l.url!, type: l.type, color: l.color, icon: l.icon })),
     // AniList streamingEpisodes carry the number only inside the title.
     streamingEpisodes: m.streamingEpisodes?.map((e, i) => ({
       title: e.title?.replace(/^episode\s+\d+\s*[-–:]\s*/i, "") ?? null,

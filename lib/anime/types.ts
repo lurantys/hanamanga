@@ -26,7 +26,7 @@ export type Anime = {
   studio?: string | null;
   trailerId?: string | null;
   trailerSite?: string | null;
-  externalLinks?: { site: string; url: string }[];
+  externalLinks?: ExternalLink[];
   streamingEpisodes?: { title?: string | null; episode?: number | null; url?: string | null; thumbnailUrl?: string | null }[];
   startYear?: number | null;
   characters?: { id: number; name: string; imageUrl?: string | null; role?: string | null; voiceActor?: string | null }[];
@@ -49,6 +49,9 @@ export type EpisodeInfo = {
 export type SkipSegment = { kind: "recap" | "opening" | "ending" | "preview"; start: number; end: number };
 
 /** Just what cards and local storage need: keeps page payloads small. */
+/** AniList supplies each site's logo (white, for its brand color). */
+export type ExternalLink = { site: string; url: string; type?: string | null; color?: string | null; icon?: string | null };
+
 export function slimAnime(a: Anime): Anime {
   return {
     key: a.key, id: a.id, title: a.title, description: a.description,

@@ -10,7 +10,8 @@ function load(file) {
   const mod = new Module(filename, module);
   mod.filename = filename;
   mod.paths = module.paths;
-  mod.require = (id) => id.startsWith('@/') ? load(`${id.slice(2)}.ts`) : require(id);
+  mod.require = (id) => id.startsWith('@/') ? load(`${id.slice(2)}.ts`)
+    : id.startsWith('./') ? load(path.join(path.dirname(file), `${id}.ts`)) : require(id);
   mod._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText, filename);
@@ -46,4 +47,11 @@ for (const title of ['A', 'Hirayasumi', 'W'.repeat(60), '転生したらスラ�
   assert.ok(lines.length >= 1 && lines.length <= 4);
   for (const line of lines) assert.ok(textWidth(line) * size <= 535.01, `"${line}" runs into the picture`);
 }
-console.log('Share card checks passed: link types, anime switch, fixed images, headline fitting');
+const { watchTitle } = load('lib/anime/types.ts');
+assert.equal(watchTitle({ title: 'Frieren', format: 'TV' }, 5), 'Frieren, Episode 5');
+assert.equal(watchTitle({ title: 'Your Name.', format: 'MOVIE' }, 1), 'Your Name.', 'a movie has no episode number');
+const { ANIME_PAGES, animeMetadata } = load('lib/anime/metadata.ts');
+for (const [title] of Object.values(ANIME_PAGES)) assert.match(title, /^Hana \| | \| Hana$/);
+assert.equal(animeMetadata('/watch/al:1', 'A | Hana').robots.index, false, 'anime pages stay out of search engines');
+
+console.log('Share card checks passed: link types, anime titles, anime switch, fixed images, headline fitting');

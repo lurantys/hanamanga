@@ -7,12 +7,21 @@ import { EmptyState } from "@/components/EmptyState";
 import { RouteSkeleton } from "@/components/anime/RouteSkeleton";
 import { SearchField } from "@/components/SearchField";
 import { searchAnime } from "@/lib/anime/catalog";
+import { animeMetadata, animePageMetadata } from "@/lib/anime/metadata";
 import { slimAnime } from "@/lib/anime/types";
+import { pathWith } from "@/lib/share/metadata";
+import { shareTarget } from "@/lib/share/target";
 import { ctaPrimary, ctaSecondary } from "@/lib/ui";
 
-export const metadata: Metadata = { title: "Search | Hana Anime" };
-
 type Params = Record<string, string | string[] | undefined>;
+
+export async function generateMetadata({ searchParams }: { searchParams: Promise<Params> }): Promise<Metadata> {
+  const path = pathWith("/anime/search", await searchParams, ["q"]);
+  const target = shareTarget(path);
+  return target.kind === "anime-results"
+    ? animeMetadata(path, `${target.query} | Hana`, `Anime matching ${target.query} on Hana.`)
+    : animePageMetadata("/anime/search", "anime-search");
+}
 
 export default async function SearchPage({ searchParams }: { searchParams: Promise<Params> }) {
   const { q } = await searchParams;

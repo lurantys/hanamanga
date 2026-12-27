@@ -4,19 +4,29 @@ import { AnimeRow } from "@/components/anime/AnimeRow";
 import { RelatedRow } from "@/components/anime/RelatedRow";
 import { WatchExperience } from "@/components/anime/WatchExperience";
 import { fetchAnimeByKey, withBackdrop } from "@/lib/anime/catalog";
+import { ANIME_NOT_FOUND, animeMetadata } from "@/lib/anime/metadata";
 import { getEpisodes } from "@/lib/anime/stream";
-import { slimAnime } from "@/lib/anime/types";
+import { slimAnime, truncate, watchTitle } from "@/lib/anime/types";
+import { pathWith } from "@/lib/share/metadata";
+import { shareTarget } from "@/lib/share/target";
 
-type Props = { params: Promise<{ id: string }> };
+type Props = {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
 
 export const dynamic = "force-dynamic";
 
 const load = async (params: Props["params"]) => fetchAnimeByKey(decodeURIComponent((await params).id))
   .then((anime) => anime && withBackdrop(anime)).catch(() => null);
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const anime = await load(params);
-  return { title: `${anime ? `Watch ${anime.title}` : "Not found"} | Hana Anime` };
+  if (!anime) return ANIME_NOT_FOUND;
+  const path = pathWith(`/watch/${anime.key}`, await searchParams, ["episode"]);
+  const target = shareTarget(path);
+  const title = watchTitle(anime, target.kind === "episode" ? target.number : 1);
+  return animeMetadata(path, `${title} | Hana`, truncate(anime.description) || `Watch ${anime.title} on Hana.`);
 }
 
 export default async function WatchPage({ params }: Props) {

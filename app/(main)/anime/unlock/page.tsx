@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { shareMetadata } from "@/lib/share/metadata";
+import { animePageMetadata } from "@/lib/anime/metadata";
 import { ctaPrimary } from "@/lib/ui";
 import { UnlockField } from "./unlock-field";
 
-export const metadata: Metadata = shareMetadata("/anime/unlock", "Enter code | Hana Anime", "Hana Anime is invite-only.");
+export const metadata: Metadata = animePageMetadata("/anime/unlock", "unlock");
 
 export default async function UnlockPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { next, error } = await searchParams;

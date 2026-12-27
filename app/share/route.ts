@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { animeMode } from "@/lib/anime/access";
+import { ANIME_PAGES } from "@/lib/anime/metadata";
 import { withDeadline } from "@/lib/deadline";
 import { loadCard, type Card } from "@/lib/share/data";
 import { shareMetadata } from "@/lib/share/metadata";
@@ -9,11 +10,7 @@ export const dynamic = "force-dynamic";
 
 const FIXED_TEXT: Record<string, [string, string]> = {
   account: ["Account | Hana", "Your Hana profile and settings."],
-  anime: ["Hana Anime", "Watch anime with Hana."],
-  "anime-browse": ["Browse | Hana Anime", "Browse anime series and films."],
-  "anime-search": ["Search | Hana Anime", "Find a series or film."],
-  watchlist: ["Watchlist | Hana Anime", "Saved series and films."],
-  unlock: ["Hana Anime is invite-only", "Enter your access code."],
+  ...ANIME_PAGES,
 };
 const HOME = ["Hana | Manga & Webtoon Reader", "Read manga, manhwa, manhua, and webtoons online with Hana."];
 

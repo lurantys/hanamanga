@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { setPrefs, usePrefs } from "@/lib/anime/player-prefs";
 import type { Playback } from "@/lib/anime/stream";
 import type { Anime, EpisodeInfo } from "@/lib/anime/types";
-import { formatLabel, statusLabel } from "@/lib/anime/types";
+import { formatLabel, statusLabel, watchTitle } from "@/lib/anime/types";
 import { focusRing } from "@/lib/ui";
 import { HeaderNav } from "@/components/HeaderNav";
 import { SectionToggle } from "@/components/SectionToggle";
@@ -59,7 +59,7 @@ export function WatchExperience({ anime, episodes }: { anime: Anime; episodes: E
     return () => controller.abort();
   }, [anime.key, episode.number, attempt, key]);
 
-  useEffect(() => { document.title = `E${episode.number} · ${anime.title} | Hana Anime`; }, [anime.title, episode.number]);
+  useEffect(() => { document.title = `${watchTitle(anime, episode.number)} | Hana`; }, [anime, episode.number]);
 
   const tracks = ready?.data?.tracks ?? [];
   const track = tracks.find((t) => t.id === prefs.track) ?? tracks[0];

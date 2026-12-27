@@ -5,11 +5,20 @@ import { BrowseFilters } from "@/components/anime/BrowseFilters";
 import { RouteSkeleton } from "@/components/anime/RouteSkeleton";
 import { filterParams, parseFilters, SORTS } from "@/lib/anime/browse";
 import { browse } from "@/lib/anime/browse-catalog";
+import { animeMetadata, animePageMetadata } from "@/lib/anime/metadata";
 import { GENRES } from "@/lib/anime/types";
-
-export const metadata: Metadata = { title: "Browse | Hana Anime" };
+import { pathWith } from "@/lib/share/metadata";
+import { shareTarget } from "@/lib/share/target";
 
 type Params = Record<string, string | string[] | undefined>;
+
+export async function generateMetadata({ searchParams }: { searchParams: Promise<Params> }): Promise<Metadata> {
+  const path = pathWith("/anime/browse", await searchParams, ["genres", "genre"]);
+  const target = shareTarget(path);
+  if (target.kind !== "anime-genre") return animePageMetadata("/anime/browse", "anime-browse");
+  const genres = target.genres.join(" & ");
+  return animeMetadata(path, `${genres} Anime | Hana`, `Browse ${genres} anime series and movies on Hana.`);
+}
 
 export default async function BrowsePage({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams;

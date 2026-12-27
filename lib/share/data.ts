@@ -3,7 +3,7 @@ import { browse } from "@/lib/anime/browse-catalog";
 import { parseFilters } from "@/lib/anime/browse";
 import { fetchAnimeByKey, searchAnime, withBackdrop } from "@/lib/anime/catalog";
 import { getEpisodes } from "@/lib/anime/stream";
-import { formatLabel, truncate, type Anime } from "@/lib/anime/types";
+import { formatLabel, truncate, watchTitle, type Anime } from "@/lib/anime/types";
 import {
   aniListRef, fetchBrowseCatalog, fetchCachedAuthorCatalog, fetchCachedSearchCatalog, fetchCatalogMangaWithFallback,
 } from "@/lib/catalog";
@@ -139,18 +139,18 @@ async function animeCard(target: Extract<ShareTarget, { id: string }>, withArt: 
     return {
       theme: "black", tag: title, title: `Episode ${target.number}`, sub: name || sub,
       art: face ? { kind: "portrait", face, backdrop, play: true } : { kind: "play", backdrop },
-      heading: `${anime.title}, Episode ${target.number} | Hana Anime`, description,
+      heading: `${watchTitle(anime, target.number)} | Hana`, description,
     };
   }
   if (target.kind === "watch") {
     return {
       theme: "black", tag: "Watch anime", title, sub, art: { kind: "play", backdrop },
-      heading: `Watch ${anime.title} | Hana Anime`, description,
+      heading: `Watch ${anime.title} | Hana`, description,
     };
   }
   return {
     theme: "black", tag: anime.format === "MOVIE" ? "Anime film" : "Anime series", title, sub,
-    art: { kind: "poster", cover, backdrop }, heading: `${anime.title} | Hana Anime`, description,
+    art: { kind: "poster", cover, backdrop }, heading: `${anime.title} | Hana`, description,
   };
 }
 
@@ -201,7 +201,7 @@ export async function loadCard(target: ShareTarget, withArt = true): Promise<Car
       const title = target.genres.join(" & ");
       return pick?.bannerUrl ? {
         theme: "black", tag: "Anime collection", title, sub: "Browse by genre", art: { kind: "wide", backdrop: pick.bannerUrl },
-        heading: `${title} anime | Hana Anime`, description: `Browse ${title} series and films.`,
+        heading: `${title} Anime | Hana`, description: `Browse ${title} anime series and movies on Hana.`,
       } : null;
     }
     case "anime-results": {
@@ -210,7 +210,7 @@ export async function loadCard(target: ShareTarget, withArt = true): Promise<Car
       return cover ? {
         theme: "black", tag: "Anime search", title: target.query, sub: "Search results",
         art: top?.bannerUrl ? { kind: "wide", backdrop: top.bannerUrl } : { kind: "poster", cover, backdrop: cover },
-        heading: `${target.query} | Hana Anime`, description: `Anime matching “${target.query}”.`,
+        heading: `${target.query} | Hana`, description: `Anime matching “${target.query}” on Hana.`,
       } : null;
     }
   }

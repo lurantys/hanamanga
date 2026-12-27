@@ -13,9 +13,10 @@ import { LibraryButton } from "@/components/anime/LibraryButton";
 import { StarRating } from "@/components/StarRating";
 import { WatchCta } from "@/components/anime/WatchCta";
 import { fetchAnimeByKey, withBackdrop } from "@/lib/anime/catalog";
+import { ANIME_NOT_FOUND, animeMetadata } from "@/lib/anime/metadata";
 import { ratingBadgeClass, ratingTextClass, ratingTier } from "@/lib/rating";
 import { getEpisodes } from "@/lib/anime/stream";
-import { cleanDescription, formatLabel, rating10, slimAnime, statusLabel, type Anime, type ExternalLink } from "@/lib/anime/types";
+import { cleanDescription, formatLabel, rating10, slimAnime, statusLabel, truncate, type Anime, type ExternalLink } from "@/lib/anime/types";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -26,7 +27,9 @@ const load = async (params: Props["params"]) => fetchAnimeByKey(decodeURICompone
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const anime = await load(params);
-  return { title: `${anime?.title ?? "Not found"} | Hana Anime` };
+  if (!anime) return ANIME_NOT_FOUND;
+  return animeMetadata(`/anime/${anime.key}`, `${anime.title} | Hana`,
+    truncate(anime.description) || `Watch ${anime.title} on Hana.`);
 }
 
 const LABEL = "text-[11px] font-semibold uppercase tracking-widest text-zinc-500";

@@ -69,6 +69,10 @@ export function formatLabel(format?: string | null): string | null {
   return labels[format] ?? format;
 }
 
+/** "Frieren, Episode 5". A movie is just its title. */
+export const watchTitle = (anime: Pick<Anime, "title" | "format">, episode: number) =>
+  anime.format === "MOVIE" ? anime.title : `${anime.title}, Episode ${episode}`;
+
 export type AnimeListResult = { data: Anime[]; total: number; page: number; perPage: number };
 
 export function rating10(a: Pick<Anime, "averageScore">): number {

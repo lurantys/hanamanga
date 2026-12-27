@@ -92,5 +92,34 @@ function load(file, mocks = {}, globals = {}) {
   await assert.rejects(fetchAnimeList({ sort: 'newest' }));
   assert.equal(requests, 1, 'asks no more until the limit resets');
   assert.ok(Date.now() - started < 500, 'never waits for the limit');
+
+  // TMDB has one entry for a show that AniList splits into seasons.
+  const { buildIdMap } = load('lib/anime/id-map.ts', { '@/lib/stable-cache': { stableCache: fn => fn } });
+  const ids = buildIdMap([
+    { type: 'TV', anilist_id: 172463, themoviedb_id: { tv: 95479 }, season: { tmdb: 1 }, episode_offset: { tmdb: 47 } },
+    { type: 'TV', anilist_id: 145064, themoviedb_id: { tv: 95479 }, season: { tmdb: 2 } },
+    { type: 'SPECIAL', anilist_id: 5, themoviedb_id: { tv: 95479 }, season: { tmdb: 0 } },
+    { type: 'TV', anilist_id: 113415, themoviedb_id: { tv: 95479 }, season: { tmdb: 1 } },
+    { type: 'MOVIE', anilist_id: 131573, themoviedb_id: { movie: [810693, 95479] } },
+    { type: 'TV', themoviedb_id: { tv: 1 } }, { type: 'TV', anilist_id: 2 },
+  ]);
+  assert.deepEqual(ids, { tv: { 95479: [113415, 3] }, movie: { 810693: [131573, 1], 95479: [131573, 1] } });
+
+  process.env.TMDB_ACCESS_TOKEN = 'test';
+  const answers = { '/discover/tv': { results: [{ id: 95479 }, { id: 404 }, { id: 7 }], total_results: 3 },
+    '/tv/95479': { id: 95479, name: 'JJK', poster_path: '/a.jpg', status: 'Returning Series', number_of_episodes: 60, genres: [{ id: 16, name: 'Animation' }, { id: 1, name: 'Action & Adventure' }] } };
+  const { tmdbCanList, fetchTmdbList } = load('lib/anime/tmdb.ts', {
+    '@/lib/stable-cache': { stableCache: fn => fn },
+    './id-map': { loadIdMap: async () => ({ ...ids, tv: { ...ids.tv, 7: [8, 1] } }) },
+  }, { fetch: async url => {
+    const body = answers[new URL(url).pathname.slice(2)];
+    return { ok: Boolean(body), status: body ? 200 : 500, json: async () => body };
+  } });
+  const { data: [card, ...others] } = await fetchTmdbList({});
+  assert.equal(others.length, 0, 'unmatched and failing titles are left out');
+  assert.equal(card.key, 'al:113415', 'opens season 1');
+  assert.deepEqual([card.status, card.episodes, card.genres], ['FINISHED', null, ['Action', 'Adventure']]);
+  assert.ok(tmdbCanList({ sort: 'top', format: 'MOVIE' }));
+  for (const o of [{ genres: ['Mecha'] }, { format: 'OVA' }, { sort: 'newest' }, { season: 'FALL' }, { status: 'RELEASING' }]) assert.ok(!tmdbCanList(o));
   console.log('Anime checks passed: ending times, watched marks, franchises, rate limit');
 })().catch(error => { console.error(error); process.exitCode = 1; });

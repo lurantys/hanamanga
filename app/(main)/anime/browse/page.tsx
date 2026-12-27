@@ -5,7 +5,7 @@ import { BrowseFilters } from "@/components/anime/BrowseFilters";
 import { RouteSkeleton } from "@/components/anime/RouteSkeleton";
 import { filterParams, parseFilters, SORTS } from "@/lib/anime/browse";
 import { browse } from "@/lib/anime/browse-catalog";
-import { GENRE_OPTIONS } from "@/lib/anime/catalog";
+import { GENRES } from "@/lib/anime/types";
 
 export const metadata: Metadata = { title: "Browse | Hana Anime" };
 
@@ -32,7 +32,7 @@ async function BrowseContent({ params }: { params: Params }) {
           <h1 className="text-2xl font-extrabold tracking-tight text-white md:text-3xl">Browse</h1>
           <p className="mt-1 text-sm text-zinc-400">Explore the catalog by rating, popularity, or genre.</p>
         </header>
-        <BrowseFilters filters={filters} genreOptions={GENRE_OPTIONS} />
+        <BrowseFilters filters={filters} genreOptions={GENRES} />
         <AnimeGrid
           key={query}
           endpoint={`/api/anime/browse?${query}`}

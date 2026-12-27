@@ -57,11 +57,6 @@ function normalize(text: string | null | undefined): string {
   return String(text || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
 }
 
-function extIds(row: any, kind: "anilist" | "mal" | "tmdb_tv"): string[] {
-  const list = row?.external_ids?.[kind];
-  return Array.isArray(list) ? list.map(String) : list ? [String(list)] : [];
-}
-
 function titleMatches(row: any, titles: string[]): boolean {
   const t = row?.title || {};
   const candidates = [t.romaji, t.english, t.native, typeof row?.title === "string" ? row.title : ""]
@@ -126,12 +121,11 @@ async function apiGet(path: string, ttlMs: number): Promise<any> {
 
 /**
  * Resolve a Hana catalog entry to its Miruro id. AniList / MAL ids are exact;
- * TMDB entries (and anything else) fall back to title search + external id check.
+ * anything else falls back to a title search.
  */
 export async function resolveMiruroId(opts: {
   anilistId?: number | null;
   malId?: number | null;
-  tmdbId?: number | null;
   titles?: string[];
 }): Promise<string | null> {
   if (opts.anilistId) {
@@ -148,10 +142,6 @@ export async function resolveMiruroId(opts: {
   const data = await apiGet(`/api/v1/anime?q=${encodeURIComponent(titles[0])}&limit=15`, 30 * 60_000).catch(() => null);
   const rows: any[] = data?.data ?? [];
   if (!rows.length) return null;
-  if (opts.tmdbId) {
-    const byTmdb = rows.find((r) => extIds(r, "tmdb_tv").includes(String(opts.tmdbId)));
-    if (byTmdb?.id) return String(byTmdb.id);
-  }
   const exact = rows.find((r) => titleMatches(r, titles));
   return exact?.id ? String(exact.id) : rows[0]?.id ? String(rows[0].id) : null;
 }

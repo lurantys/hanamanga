@@ -37,5 +37,12 @@ Lists and progress are stored in the browser; they are not synced to accounts.
 
 Opening and ending times come from the servers, then AniSkip, then the episode list.
 
-Optional: `TMDB_ACCESS_TOKEN` or `TMDB_API_KEY` (catalog; AniList otherwise),
-`MIRURO_MIRRORS`, `CONSUMET_BASE_URL`, `HANA_ANIME_TEST_STREAMS=1`.
+## Catalog
+
+With `TMDB_ACCESS_TOKEN` set (repository secret), TMDB fills the popular,
+top-rated and movie lists. Titles are matched to AniList through the
+Fribb/anime-lists id list, so links, seasons and saved progress are the same either
+way. AniList does the rest: details, seasons, search, trending, genres and newest. It allows 30
+requests a minute for the whole server, so results are kept on disk.
+
+Optional: `MIRURO_MIRRORS`, `CONSUMET_BASE_URL`, `HANA_ANIME_TEST_STREAMS=1`.

@@ -240,10 +240,6 @@ export async function fetchAnimeList(opts: {
   };
 }
 
-export const getTrending = () => fetchAnimeList({ sort: "trending", perPage: 18 });
-export const getPopular = () => fetchAnimeList({ sort: "popular", perPage: 18 });
-export const getTopRated = () => fetchAnimeList({ sort: "top", perPage: 18 });
-export const getMovies = () => fetchAnimeList({ sort: "popular", perPage: 18, format: "MOVIE" });
 export const getThisSeason = () => {
   const now = new Date();
   const season = ["WINTER", "SPRING", "SUMMER", "FALL"][Math.floor(now.getUTCMonth() / 3)];

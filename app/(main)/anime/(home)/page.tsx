@@ -9,7 +9,7 @@ import { LibraryRow } from "@/components/anime/LibraryRow";
 import { getMovies, getPopular, getThisSeason, getTopRated, getTrending } from "@/lib/anime/catalog";
 import { slimAnime, type AnimeListResult } from "@/lib/anime/types";
 
-// Catalog reads go through the 5-minute memory cache in lib/anilist.ts.
+// Catalog reads are cached in lib/anime/tmdb.ts and lib/anime/anilist.ts.
 export const dynamic = "force-dynamic";
 
 const ROWS = [

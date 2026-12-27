@@ -105,12 +105,10 @@ function toSources(streams: MiruroStream[]): StreamSource[] {
 }
 
 function miruroLookup(anime: Anime) {
-  const parsed = parseAnimeKey(anime.key);
   const titles = [anime.romaji, anime.english, anime.title, ...(anime.synonyms ?? [])].filter((t): t is string => !!t);
   return resolveMiruroId({
-    anilistId: parsed?.provider === "al" ? parsed.id : null,
+    anilistId: parseAnimeKey(anime.key),
     malId: anime.idMal,
-    tmdbId: parsed?.provider === "tmdb" ? parsed.id : null,
     titles,
   });
 }

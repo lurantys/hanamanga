@@ -1,223 +1,132 @@
+import { stableCache } from "@/lib/stable-cache";
+import { loadIdMap } from "./id-map";
 import type { Anime, AnimeListResult } from "./types";
 
 /**
- * TMDB (The Movie Database) catalog — primary source when configured.
- * Free key: https://www.themoviedb.org/settings/api
- * Set ONE of in .env.local (server-side only, never NEXT_PUBLIC):
- *   TMDB_ACCESS_TOKEN=...   (v4 Read Access Token, sent as Bearer)
- *   TMDB_API_KEY=...        (v3 API key, sent as ?api_key=)
- * Without a key, lib/catalog.ts falls back to AniList automatically.
- * Anime on TMDB = genre 16 (Animation) + original language ja.
+ * Popular, top-rated and movie lists from TMDB (The Movie Database), which
+ * has no tight request limit like AniList's. Every title is matched to its
+ * AniList entry, so cards open the same pages, seasons and saved progress.
+ * Set TMDB_ACCESS_TOKEN (server only). Without it AniList fills these lists.
  */
-
 const BASE = "https://api.themoviedb.org/3";
 const IMG = "https://image.tmdb.org/t/p";
+const DAY = 24 * 60 * 60;
 
-export function hasTmdb(): boolean {
-  return Boolean(process.env.TMDB_ACCESS_TOKEN?.trim() || process.env.TMDB_API_KEY?.trim());
-}
-
-export const TMDB_GENRES = [
-  "Action & Adventure", "Animation", "Comedy", "Crime", "Drama", "Family",
-  "Horror", "Kids", "Mystery", "Romance", "Sci-Fi & Fantasy", "Thriller",
-] as const;
-
-const GENRE_ID: Record<string, number> = {
-  "Action & Adventure": 10759, "Animation": 16, "Comedy": 35, "Crime": 80,
-  "Drama": 18, "Family": 10751, "Horror": 27, "Kids": 10762, "Mystery": 9648,
-  "Romance": 10749, "Sci-Fi & Fantasy": 10765, "Thriller": 53,
-  "Action": 28, "Adventure": 12, "Fantasy": 14, "Music": 10402,
-  "Science Fiction": 878, "War & Politics": 10768, "History": 36,
+export type ListOptions = {
+  page?: number; perPage?: number; sort?: string; search?: string; genres?: string[];
+  status?: string; season?: string; seasonYear?: number; format?: string; minScore?: number;
 };
-const ID_GENRE: Record<number, string> = Object.fromEntries(
-  Object.entries(GENRE_ID).map(([name, id]) => [id, name]),
-);
 
-const cache = new Map<string, { exp: number; data: unknown }>();
-
-async function tmdbFetch(path: string, params: Record<string, string | number | undefined> = {}, attempt = 0): Promise<unknown> {
-  const key = `${path}?${new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]))}`;
-  const hit = cache.get(key);
-  if (hit && hit.exp > Date.now()) return hit.data;
-  const token = process.env.TMDB_ACCESS_TOKEN?.trim();
-  const apiKey = process.env.TMDB_API_KEY?.trim();
-  const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]));
-  if (!token && apiKey) qs.set("api_key", apiKey);
-  const res = await fetch(`${BASE}${path}?${qs}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-    signal: AbortSignal.timeout(12_000),
-  });
-  if (res.status === 429 && attempt < 2) {
-    await new Promise((r) => setTimeout(r, 1500));
-    return tmdbFetch(path, params, attempt + 1);
-  }
-  if (!res.ok) throw new Error(`TMDB ${res.status} on ${path}`);
-  const data = (await res.json()) as unknown;
-  cache.set(key, { exp: Date.now() + 300_000, data });
-  return data;
+/** TMDB rates whole shows and knows few genres: anything finer is AniList's. */
+export function tmdbCanList(o: ListOptions): boolean {
+  return Boolean(process.env.TMDB_ACCESS_TOKEN?.trim())
+    && ["popular", "trending", "top"].includes(o.sort ?? "popular")
+    && ["", "TV", "MOVIE"].includes(o.format ?? "")
+    && !o.status && !o.search && !o.genres?.length && !o.season && !o.seasonYear;
 }
 
-type TmdbItem = {
-  id: number; media_type?: string;
+type Genre = { id: number; name: string };
+type Item = { id: number; vote_average?: number };
+type Details = Item & {
   name?: string; title?: string; original_name?: string; original_title?: string;
   overview?: string; poster_path?: string | null; backdrop_path?: string | null;
-  genre_ids?: number[]; genres?: { id: number; name: string }[];
-  vote_average?: number; popularity?: number; original_language?: string;
-  first_air_date?: string; release_date?: string;
-  number_of_episodes?: number; episode_run_time?: number[];
-  status?: string; production_companies?: { name: string }[];
-  // detail extras
-  credits?: { cast?: { id: number; name: string; character?: string; profile_path?: string | null }[] };
-  similar?: { results?: TmdbItem[] }; recommendations?: { results?: TmdbItem[] };
-  seasons?: { season_number: number; episode_count: number }[];
+  genres?: Genre[]; first_air_date?: string; release_date?: string; status?: string; runtime?: number | null;
+  production_companies?: { name: string }[];
+  number_of_episodes?: number | null;
 };
+type List = { results?: Item[]; total_results?: number; total_pages?: number };
 
-function img(path: string | null | undefined, size: string): string | null {
-  return path ? `${IMG}/${size}${path}` : null;
+async function request(path: string, params: Record<string, string>): Promise<unknown> {
+  const res = await fetch(`${BASE}${path}?${new URLSearchParams(params)}`, {
+    headers: { Authorization: `Bearer ${process.env.TMDB_ACCESS_TOKEN?.trim()}` },
+    signal: AbortSignal.timeout(8_000),
+  });
+  if (!res.ok) throw new Error(`TMDB ${res.status} on ${path}`);
+  return res.json();
 }
 
-function seasonFromDate(d?: string): string | null {
-  if (!d) return null;
-  const m = new Date(d).getUTCMonth();
-  return m <= 2 ? "WINTER" : m <= 5 ? "SPRING" : m <= 8 ? "SUMMER" : "FALL";
-}
+const fetchList = stableCache(
+  async (path: string, params: Record<string, string>): Promise<List> => {
+    const { results, total_results, total_pages } = (await request(path, params)) as List;
+    return { results: results?.map(({ id }) => ({ id })), total_results, total_pages };
+  },
+  ["anime-tmdb-list-v1"], { revalidate: DAY / 4 },
+);
 
-function toAnime(m: TmdbItem, type: "tv" | "movie"): Anime {
-  const isMovie = type === "movie";
-  const date = isMovie ? m.release_date : m.first_air_date;
-  const genres = m.genres?.length
-    ? m.genres.map((g) => g.name)
-    : (m.genre_ids ?? []).map((id) => ID_GENRE[id]).filter(Boolean);
-  const statusMap: Record<string, string> = {
-    "Returning Series": "RELEASING", "In Production": "RELEASING",
-    "Ended": "FINISHED", "Canceled": "CANCELLED", "Planned": "NOT_YET_RELEASED",
-    "Released": "FINISHED",
-  };
-  return {
-    key: `tmdb:${m.id}`,
-    id: m.id,
-    title: (isMovie ? m.title : m.name) ?? m.original_title ?? m.original_name ?? "Untitled",
-    romaji: (isMovie ? m.original_title : m.original_name) ?? null,
-    english: (isMovie ? m.title : m.name) ?? null,
-    native: null,
-    description: m.overview || null,
-    coverUrl: img(m.poster_path, "w500"),
-    bannerUrl: img(m.backdrop_path, "w1280"),
-    genres,
-    averageScore: m.vote_average != null ? Math.round(m.vote_average * 10) : null,
-    popularity: m.popularity != null ? Math.round(m.popularity) : null,
-    status: statusMap[m.status ?? ""] ?? (isMovie ? "FINISHED" : "RELEASING"),
-    episodes: isMovie ? 1 : (m.number_of_episodes ?? null),
-    duration: isMovie ? null : (m.episode_run_time?.[0] ?? null),
-    season: seasonFromDate(date),
-    seasonYear: date ? Number(date.slice(0, 4)) : null,
-    format: isMovie ? "MOVIE" : "TV",
-    source: null,
-    studio: m.production_companies?.[0]?.name ?? null,
-    startYear: date ? Number(date.slice(0, 4)) : null,
-    characters: (m.credits?.cast ?? []).slice(0, 24).map((c) => ({
-      id: c.id, name: c.character || c.name, imageUrl: img(c.profile_path, "w185"),
-      role: c.character, voiceActor: c.name,
-    })),
-    relations: [...(m.similar?.results ?? []), ...(m.recommendations?.results ?? [])]
-      .filter((r, i, arr) => arr.findIndex((x) => x.id === r.id) === i)
-      .slice(0, 12)
-      .map((r) => toAnime(r, r.media_type === "movie" || (!r.media_type && isMovie) ? "movie" : "tv")),
-  };
-}
-
-type TmdbList = { results?: TmdbItem[]; total_results?: number; page?: number };
-
-async function discover(type: "tv" | "movie", params: Record<string, string | number | undefined>): Promise<TmdbList> {
-  return (await tmdbFetch(`/discover/${type}`, {
-    include_adult: "false", watch_region: undefined, ...params,
-  })) as TmdbList;
-}
-
-function isAnimeItem(m: TmdbItem): boolean {
-  return m.original_language === "ja" && (m.genre_ids?.includes(16) ?? m.genres?.some((g) => g.id === 16) ?? true);
-}
-
-export async function fetchTmdbList(opts: {
-  page?: number; perPage?: number; sort?: string; genres?: string[];
-  status?: string; season?: string; seasonYear?: number; format?: string; search?: string;
-  minScore?: number;
-} = {}): Promise<AnimeListResult> {
-  const page = opts.page ?? 1;
-  const isMovie = opts.format === "MOVIE";
-  const type = isMovie ? "movie" : "tv";
-  const sortMap: Record<string, string> = {
-    popular: "popularity.desc", trending: "popularity.desc",
-    top: "vote_average.desc", newest: isMovie ? "primary_release_date.desc" : "first_air_date.desc",
-  };
-  const params: Record<string, string | number | undefined> = {
-    page, sort_by: sortMap[opts.sort ?? "popular"] ?? "popularity.desc",
-    with_genres: [16, ...(opts.genres ?? []).map((g) => GENRE_ID[g]).filter(Boolean)].join(","),
-    with_original_language: "ja",
-  };
-  if (opts.sort === "top") params["vote_count.gte"] = 100;
-  if (opts.minScore) params["vote_average.gte"] = opts.minScore;
-  if (opts.seasonYear) {
-    const ranges: Record<string, [string, string]> = {
-      WINTER: [`${opts.seasonYear}-01-01`, `${opts.seasonYear}-03-31`],
-      SPRING: [`${opts.seasonYear}-04-01`, `${opts.seasonYear}-06-30`],
-      SUMMER: [`${opts.seasonYear}-07-01`, `${opts.seasonYear}-09-30`],
-      FALL: [`${opts.seasonYear}-10-01`, `${opts.seasonYear}-12-31`],
-    };
-    const [gte, lte] = ranges[opts.season ?? ""] ?? [`${opts.seasonYear}-01-01`, `${opts.seasonYear}-12-31`];
-    params[isMovie ? "primary_release_date.gte" : "first_air_date.gte"] = gte;
-    params[isMovie ? "primary_release_date.lte" : "first_air_date.lte"] = lte;
-  }
-  if (!isMovie && opts.status === "RELEASING") params.with_status = 0;
-  if (!isMovie && opts.status === "FINISHED") params.with_status = 1;
-
-  if (opts.search) {
-    const [tv, mv] = await Promise.all([
-      tmdbFetch(`/search/tv`, { query: opts.search, page, include_adult: "false" }) as Promise<TmdbList>,
-      tmdbFetch(`/search/movie`, { query: opts.search, page, include_adult: "false" }) as Promise<TmdbList>,
-    ]);
-    const merged = [...(tv.results ?? []), ...(mv.results ?? [])]
-      .filter(isAnimeItem)
-      .sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0));
+const fetchDetails = stableCache(
+  async (type: "tv" | "movie", id: number): Promise<Details> => {
+    const d = (await request(`/${type}/${id}`, {})) as Details;
     return {
-      data: merged.slice(0, opts.perPage ?? 20).map((m) => toAnime(m, (m as TmdbItem).media_type === "movie" || isMovie ? "movie" : "tv")),
-      total: (tv.total_results ?? 0) + (mv.total_results ?? 0), page, perPage: opts.perPage ?? 20,
+      id: d.id, name: d.name ?? d.title, original_name: d.original_name ?? d.original_title, overview: d.overview,
+      poster_path: d.poster_path, backdrop_path: d.backdrop_path, genres: d.genres, vote_average: d.vote_average,
+      first_air_date: d.first_air_date ?? d.release_date, status: d.status, runtime: d.runtime,
+      production_companies: d.production_companies?.slice(0, 1), number_of_episodes: d.number_of_episodes,
     };
-  }
-  const raw = await discover(type, params);
+  },
+  ["anime-tmdb-details-v2"], { revalidate: DAY },
+);
+
+const STATUS: Record<string, string> = {
+  "Returning Series": "RELEASING", "In Production": "RELEASING", Ended: "FINISHED", Released: "FINISHED",
+  Canceled: "CANCELLED", Planned: "NOT_YET_RELEASED",
+};
+
+/** `parts` is how many AniList entries the show is split into; the card opens the first. */
+function toAnime(d: Details, anilistId: number, parts: number, movie: boolean): Anime {
+  const year = Number(d.first_air_date?.slice(0, 4)) || null;
   return {
-    data: (raw.results ?? []).map((m) => toAnime(m, type)),
-    total: raw.total_results ?? 0, page, perPage: 20,
+    key: `al:${anilistId}`,
+    id: anilistId,
+    title: d.name ?? d.original_name ?? "Untitled",
+    description: d.overview || null,
+    coverUrl: d.poster_path ? `${IMG}/w500${d.poster_path}` : null,
+    bannerUrl: d.backdrop_path ? `${IMG}/w1280${d.backdrop_path}` : null,
+    genres: (d.genres ?? []).filter((g) => g.name !== "Animation").flatMap((g) => (g.name === "Action & Adventure" ? ["Action", "Adventure"] : [g.name])),
+    averageScore: d.vote_average ? Math.round(d.vote_average * 10) : null,
+    status: parts > 1 ? "FINISHED" : STATUS[d.status ?? ""] ?? null,
+    // TMDB counts the whole show, whatever AniList's first season has.
+    episodes: movie ? 1 : parts > 1 ? null : d.number_of_episodes ?? null,
+    duration: movie ? d.runtime : null,
+    seasonYear: year,
+    startYear: year,
+    format: movie ? "MOVIE" : "TV",
+    studio: d.production_companies?.[0]?.name ?? null,
   };
 }
 
-export const getTmdbTrending = async () => {
-  try {
-    const raw = (await tmdbFetch(`/trending/tv/day`, { page: 1 })) as TmdbList;
-    const filtered = (raw.results ?? []).filter(isAnimeItem);
-    if (filtered.length >= 5) return { data: filtered.slice(0, 18).map((m) => toAnime(m, "tv")), total: filtered.length, page: 1, perPage: 18 };
-  } catch { /* fall through */ }
-  return fetchTmdbList({ sort: "popular", perPage: 18 });
-};
-export const getTmdbPopular = () => fetchTmdbList({ sort: "popular", perPage: 18 });
-export const getTmdbTopRated = () => fetchTmdbList({ sort: "top", perPage: 18 });
-export const getTmdbMovies = () => fetchTmdbList({ sort: "popular", format: "MOVIE", perPage: 18 });
-export const getTmdbThisSeason = () => fetchTmdbList({ sort: "popular", seasonYear: new Date().getUTCFullYear(), perPage: 18 });
-export const searchTmdb = (q: string, perPage = 24, page = 1) => fetchTmdbList({ search: q, perPage, page });
+const daysAgo = (days: number) => new Date(Date.now() - days * DAY * 1000).toISOString().slice(0, 10);
 
-export async function fetchTmdbById(id: number): Promise<Anime | null> {
-  for (const type of ["tv", "movie"] as const) {
-    try {
-      const detail = (await tmdbFetch(`/${type}/${id}`, { append_to_response: "credits,similar,recommendations" })) as TmdbItem;
-      const anime = toAnime(detail, type);
-      if (type === "tv") {
-        try {
-          const s1 = (await tmdbFetch(`/tv/${id}/season/1`, {})) as { episodes?: { episode_number: number; name: string }[] };
-          anime.streamingEpisodes = (s1.episodes ?? []).map((e) => ({ episode: e.episode_number, title: e.name, url: null }));
-        } catch { /* season titles optional */ }
-      }
-      return anime;
-    } catch { /* try next type */ }
+export async function fetchTmdbList(o: ListOptions): Promise<AnimeListResult> {
+  const movie = o.format === "MOVIE";
+  const type = movie ? "movie" : "tv";
+  const sort = o.sort ?? "popular";
+  const page = o.page ?? 1;
+  const params: Record<string, string> = {
+    page: String(page), with_genres: "16", with_original_language: "ja", include_adult: "false",
+    without_keywords: "198385",
+    // Most voted is all-time popularity; TMDB's own "popularity" is this week's.
+    sort_by: sort === "top" ? "vote_average.desc" : sort === "trending" ? "popularity.desc" : "vote_count.desc",
+    "vote_count.gte": sort === "top" ? "500" : "10",
+  };
+  if (sort === "trending") {
+    // Without these, decades-old children's series are always on top.
+    params.without_genres = "10762,10751";
+    params[movie ? "primary_release_date.gte" : "air_date.gte"] = daysAgo(movie ? 730 : 90);
+    params[movie ? "primary_release_date.lte" : "air_date.lte"] = daysAgo(0);
   }
-  return null;
+  if (o.minScore) params["vote_average.gte"] = String(o.minScore);
+
+  const [list, ids] = await Promise.all([fetchList(`/discover/${type}`, params), loadIdMap()]);
+  const seen = new Set<number>();
+  const matched = (list.results ?? []).flatMap(({ id }) => {
+    const entry = ids[type][id];
+    if (!entry || seen.has(entry[0])) return [];
+    seen.add(entry[0]);
+    return [{ id, entry }];
+  });
+  // One title that fails to load must not take the others with it.
+  const cards = await Promise.allSettled(matched.map(async ({ id, entry }) => toAnime(await fetchDetails(type, id), entry[0], entry[1], movie)));
+  const data = cards.flatMap((card) => (card.status === "fulfilled" && card.value.coverUrl ? [card.value] : []));
+  if (!data.length && list.results?.length && page === 1) throw new Error("TMDB titles could not be loaded");
+  return { data: data.slice(0, Math.max(o.perPage ?? 20, 1)), total: list.total_results ?? data.length, page, perPage: 20 };
 }

@@ -1,7 +1,7 @@
 export type AnimeStatus = "RELEASING" | "FINISHED" | "NOT_YET_RELEASED" | "CANCELLED" | "HIATUS";
 
 export type Anime = {
-  /** Provider-namespaced key used in URLs, e.g. "tmdb:12345" or "al:154587". */
+  /** Provider-namespaced key used in URLs, e.g. "al:154587". */
   key: string;
   id: number;
   idMal?: number | null;

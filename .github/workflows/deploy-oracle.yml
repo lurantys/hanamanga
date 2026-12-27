@@ -29,6 +29,7 @@ jobs:
           KNOWN_HOSTS: ${{ secrets.ORACLE_KNOWN_HOSTS }}
           ANIME_ACCESS_CODE: ${{ secrets.ANIME_ACCESS_CODE }}
           ANIME_MEDIA_ORIGIN: ${{ secrets.ANIME_MEDIA_ORIGIN }}
+          TMDB_ACCESS_TOKEN: ${{ secrets.TMDB_ACCESS_TOKEN }}
         run: |
           install -m 700 -d ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
@@ -40,7 +41,8 @@ jobs:
             if [ -n "$ANIME_ACCESS_CODE" ]; then
               printf 'ANIME_ACCESS_CODE=%s\nANIME_MEDIA_ORIGIN=%s\n' "$ANIME_ACCESS_CODE" "$ANIME_MEDIA_ORIGIN"
             fi
+            if [ -n "$TMDB_ACCESS_TOKEN" ]; then printf 'TMDB_ACCESS_TOKEN=%s\n' "$TMDB_ACCESS_TOKEN"; fi
           } | ssh -i ~/.ssh/deploy_key "ubuntu@$HOST" '
             set -eu; umask 077; cd /srv/hana; f=.env.production.local; touch "$f"
-            { grep -v "^ANIME_" "$f" || true; cat; } > "$f.new"; mv "$f.new" "$f"'
+            { grep -Ev "^(ANIME|TMDB)_" "$f" || true; cat; } > "$f.new"; mv "$f.new" "$f"'
           ssh -i ~/.ssh/deploy_key "ubuntu@$HOST" 'bash /srv/hana/deploy/deploy.sh'

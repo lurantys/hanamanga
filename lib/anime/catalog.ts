@@ -1,52 +1,41 @@
 import { aniListWaitMs } from "@/lib/anilist";
+import { fetchAnimeById, fetchAnimeList as fetchAniListList, searchAnime } from "./anilist";
+import { fetchTmdbList, tmdbCanList, type ListOptions } from "./tmdb";
 import type { Anime, AnimeListResult } from "./types";
-import { GENRES } from "./types";
-import {
-  fetchAnimeList as alList, searchAnime as alSearch, fetchAnimeById as alById,
-  getTrending as alTrending, getPopular as alPopular, getTopRated as alTop,
-  getMovies as alMovies, getThisSeason as alSeason,
-} from "./anilist";
-import {
-  hasTmdb, TMDB_GENRES, fetchTmdbList, searchTmdb, fetchTmdbById,
-  getTmdbTrending, getTmdbPopular, getTmdbTopRated, getTmdbMovies, getTmdbThisSeason,
-} from "./tmdb";
 
-/**
- * Catalog facade: TMDB when a key is configured (faster, no 429 walls),
- * AniList otherwise. Both return the same Anime shape; `key` namespaces ids
- * ("tmdb:123" / "al:456") so URLs/library entries never collide.
- */
-export const useTmdb = hasTmdb();
-export const GENRE_OPTIONS: readonly string[] = useTmdb ? TMDB_GENRES : GENRES;
-export const catalogName = useTmdb ? "TMDB" : "AniList";
+export { searchAnime };
 
-type ListOpts = Parameters<typeof alList>[0];
-
-export function fetchAnimeList(opts: ListOpts = {}): Promise<AnimeListResult> {
-  return useTmdb ? fetchTmdbList(opts) : alList(opts);
+/** TMDB fills the big lists and AniList the rest. Each covers for the other. */
+export async function fetchAnimeList(opts: ListOptions = {}): Promise<AnimeListResult> {
+  const fromAniList = () => fetchAniListList(opts as Parameters<typeof fetchAniListList>[0]);
+  if (!tmdbCanList(opts)) return fromAniList();
+  const fromTmdb = () => fetchTmdbList(opts);
+  // TMDB only knows whole shows, so it can't tell that a new season is trending.
+  const [first, second] = opts.sort === "trending" ? [fromAniList, fromTmdb] : [fromTmdb, fromAniList];
+  try {
+    return await first();
+  } catch (error) {
+    console.error("[anime catalog]", error instanceof Error ? error.message : error);
+    return second();
+  }
 }
-export function searchAnime(q: string, perPage = 24, page = 1): Promise<AnimeListResult> {
-  return useTmdb ? searchTmdb(q, perPage, page) : alSearch(q, perPage, page);
-}
-export const getTrending = () => (useTmdb ? getTmdbTrending() : alTrending());
-export const getPopular = () => (useTmdb ? getTmdbPopular() : alPopular());
-export const getTopRated = () => (useTmdb ? getTmdbTopRated() : alTop());
-export const getMovies = () => (useTmdb ? getTmdbMovies() : alMovies());
-export const getThisSeason = () => (useTmdb ? getTmdbThisSeason() : alSeason());
 
-/** Parse "tmdb:123" / "al:456" / plain "456" (legacy = AniList). */
-export function parseAnimeKey(key: string): { provider: "tmdb" | "al"; id: number } | null {
-  const m = /^(tmdb|al)[:/](\d+)$/.exec(decodeURIComponent(key));
-  if (m) return { provider: m[1] as "tmdb" | "al", id: Number(m[2]) };
-  if (/^\d+$/.test(key)) return { provider: "al", id: Number(key) };
-  return null;
+const ROW = 18;
+export const getTrending = () => fetchAnimeList({ sort: "trending", perPage: ROW });
+export const getPopular = () => fetchAnimeList({ sort: "popular", perPage: ROW });
+export const getTopRated = () => fetchAnimeList({ sort: "top", perPage: ROW });
+export const getMovies = () => fetchAnimeList({ sort: "popular", perPage: ROW, format: "MOVIE" });
+export { getThisSeason } from "./anilist";
+
+/** AniList id from "al:456" or plain "456". */
+export function parseAnimeKey(key: string): number | null {
+  const m = /^(?:al[:/])?(\d+)$/.exec(decodeURIComponent(key));
+  return m ? Number(m[1]) : null;
 }
 
 export async function fetchAnimeByKey(key: string): Promise<Anime | null> {
-  const parsed = parseAnimeKey(key);
-  if (!parsed) return null;
-  if (parsed.provider === "tmdb") return hasTmdb() ? fetchTmdbById(parsed.id) : null;
-  return alById(parsed.id);
+  const id = parseAnimeKey(key);
+  return id === null ? null : fetchAnimeById(id);
 }
 
 /** Tells the browser when a failed catalog request is worth repeating. */

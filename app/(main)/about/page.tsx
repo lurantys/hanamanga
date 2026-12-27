@@ -93,7 +93,8 @@ export default function AboutPage() {
           Hana is a reader app only — it does not host, store, or distribute any
           manga. All titles, chapters, and images are sourced directly from
           third-party providers at the moment you open them, and all rights
-          remain with their creators and publishers.
+          remain with their creators and publishers. This product uses the TMDB
+          API but is not endorsed or certified by TMDB.
         </p>
 
         <div className="flex flex-wrap gap-3 pt-4">

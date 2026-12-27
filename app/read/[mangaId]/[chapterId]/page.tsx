@@ -9,7 +9,7 @@ type ReadPageProps = {
   searchParams: Promise<{ chapter?: string | string[]; source?: string }>;
 };
 
-// Provider data remains cached for five minutes; chapter hints are read per request.
+// Provider lists are cached separately. Chapter hints are read per request.
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata({

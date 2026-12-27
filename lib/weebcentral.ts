@@ -1,6 +1,7 @@
 import { fetchFeed, type Chapter } from "./mangadex";
 import { decodeEntities, matchChapter, normalizeTitleKey, sameTitle } from "./title";
 import { TtlCache } from "./ttl-cache";
+import { stableCache } from "./stable-cache";
 
 const BASE = "https://weebcentral.com";
 const USER_AGENT =
@@ -12,6 +13,7 @@ const cacheStore = new TtlCache<{ expires: number; promise: Promise<unknown> }>(
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const LOOKUP_PACE_MS = 1500;
+let retryAt = 0;
 
 function hasNonLatin(value: string): boolean {
   return /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/.test(value);
@@ -66,12 +68,21 @@ async function weebGet(
   if (cached && cached.expires > Date.now()) {
     return cached.promise as Promise<string>;
   }
+  if (Date.now() < retryAt) throw new WeebCentralError("WeebCentral rate limited", 429);
   const promise = (async () => {
     const res = await fetch(url, {
       headers: { "User-Agent": USER_AGENT, ...headers },
       signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) {
+      if (res.status === 429) {
+        const retry = res.headers.get("retry-after");
+        const until = retry && /^\d+$/.test(retry)
+          ? Date.now() + Number(retry) * 1000
+          : Date.parse(retry ?? "");
+        retryAt = Math.max(retryAt, until || Date.now() + 15_000);
+      }
+      await res.body?.cancel();
       throw new WeebCentralError(
         `WeebCentral request failed: ${res.status} ${res.statusText}`,
         res.status,
@@ -193,14 +204,19 @@ async function fetchWeebChapters(
   );
 }
 
-export async function fetchWeebPages(chapterUrl: string): Promise<string[]> {
+async function loadPages(chapterUrl: string): Promise<string[]> {
   const html = await weebGet(
     `${chapterUrl}/images?is_prev=False&reading_style=long_strip`,
   );
-  return [...html.matchAll(/<img[^>]+src="(https?:\/\/[^"]+)"/g)].map(
+  const images = [...html.matchAll(/<img[^>]+src="(https?:\/\/[^"]+)"/g)].map(
     (match) => match[1],
   );
+  if (!images.length) throw new Error("Empty WeebCentral page list");
+  return images;
 }
+
+// Reader, preload and image requests share the same last successful page list.
+export const fetchWeebPages = stableCache(loadPages, ["weeb-page-list-v1"], { revalidate: 3600 });
 
 export async function resolveWeebLegacyChapter(
   chapters: WeebChapter[],

@@ -1,5 +1,4 @@
 import { notFound } from "next/navigation";
-import { stableCache } from "@/lib/stable-cache";
 import { buildAtsuReader, primaryScanlator, type AtsuChapter } from "@/lib/atsu";
 import { withDeadline } from "@/lib/deadline";
 import { fetchCatalogMangaWithFallback, isNotFoundError } from "@/lib/catalog";
@@ -103,11 +102,11 @@ async function loadChapter(mangaId: string, chapterId: string, chapterNumber?: n
   };
 }
 
-const cachedChapter = stableCache(loadChapter, ["reader-atsu-weeb-v2"], { revalidate: 300 });
-
 export async function buildReaderProps(mangaId: string, chapterId: string, chapterNumber?: number, alternateOnly = false) {
   try {
-    return await cachedChapter(mangaId, chapterId, chapterNumber, alternateOnly);
+    // An enclosing unstable_cache bypasses the individual catalog, chapter
+    // and image-list caches on a miss, including for old progress URLs.
+    return await loadChapter(mangaId, chapterId, chapterNumber, alternateOnly);
   } catch (error) {
     if (isNotFoundError(error)) notFound();
     throw error;

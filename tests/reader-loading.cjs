@@ -23,13 +23,13 @@ assert.deepEqual(pageLoadOrder(0, 15), [0, 1, 2, 3, 4]);
 assert.deepEqual(pageLoadOrder(14, 15, 2), [14, 13, 12, 11, 10]);
 const stableCacheMock = { stableCache: (fn) => fn };
 const deadline = load('lib/deadline.ts', {});
-function scenario({ atsuDown = false, atsuWorks = false, chapterId = 'atsu-chapter', hint } = {}) {
+function scenario({ atsuDown = false, atsuWorks = false, mangaId = 'al:1', chapterId = 'atsu-chapter', hint } = {}) {
   let atsuRead;
   const reader = load('lib/reader-data.ts', {
     '@/lib/stable-cache': stableCacheMock,
     'next/navigation': { notFound: () => { throw new Error('not found'); } },
     '@/lib/catalog': {
-      fetchCatalogMangaWithFallback: async () => ({ id: 'al:1', title: 'AniList title', coverUrl: 'AniList cover' }),
+      fetchCatalogMangaWithFallback: async () => ({ id: mangaId, title: 'AniList title', coverUrl: 'AniList cover' }),
       isNotFoundError: () => false,
     },
     '@/lib/deadline': deadline,
@@ -42,7 +42,8 @@ function scenario({ atsuDown = false, atsuWorks = false, chapterId = 'atsu-chapt
       primaryScanlator: () => ({ id: 'group-b' }),
     },
     '@/lib/weebcentral': { fetchWeebPages: async url => {
-      assert.equal(url, 'https://weebcentral.com/chapters/01J76XZ98RP72RJHAFQX6QV1TA');
+      const expected = chapterId === 'c2' ? '01J76XZ98RP72RJHAFQX6QV1TB' : '01J76XZ98RP72RJHAFQX6QV1TA';
+      assert.equal(url, 'https://weebcentral.com/chapters/' + expected);
       return ['https://example.org/1.png'];
     } },
     '@/lib/read': {
@@ -60,7 +61,7 @@ function scenario({ atsuDown = false, atsuWorks = false, chapterId = 'atsu-chapt
       },
     },
   });
-  return { run: () => reader.buildReaderProps('al:1', chapterId, hint), counts: () => ({ atsuRead }) };
+  return { run: () => reader.buildReaderProps(mangaId, chapterId, hint), counts: () => ({ atsuRead }) };
 }
 (async () => {
   const titleMatching = load('lib/title.ts', {});
@@ -110,6 +111,27 @@ function scenario({ atsuDown = false, atsuWorks = false, chapterId = 'atsu-chapt
     assert.deepEqual(await unrelatedPage.searchKatanaManga('One Piece'), [], 'recommendations are not search results');
   } finally {
     global.fetch = originalFetch;
+  }
+  const savedChapter = await scenario({ mangaId: 'atsu:re441', chapterId: 'c2', hint: 2, atsuDown: true }).run();
+  assert.equal(savedChapter.mangaId, 'atsu:re441');
+  assert.equal(savedChapter.chapterLabel, 'Day 2');
+  assert.equal(savedChapter.chapterNumber, 2);
+  {
+    const jobs = [];
+    let calls = 0;
+    const feed = load('app/api/feed/route.ts', {
+      'next/server': { NextResponse: Response, after: fn => jobs.push(fn) },
+      '@/lib/read': {
+        recentChapters: id => id === 'atsu:re441' ? [{ id: 'c2', number: 2, createdAt: Date.now() }] : undefined,
+        getChapterSource: async () => { calls++; throw Object.assign(new Error('busy'), { status: 429 }); },
+      },
+    });
+    const ids = ['atsu:re441', ...Array.from({ length: 29 }, (_, i) => 'al:' + i)];
+    const result = await feed.GET(new Request('https://hana.test/api/feed?ids=' + ids.join(',')));
+    assert.equal((await result.json()).data['atsu:re441'][0].chapter, '2');
+    assert.equal(calls, 0, 'the library does not compete with the reader on initial load');
+    await jobs[0]();
+    assert.equal(calls, 1, 'stop background work on rate limiting');
   }
   for (const options of [{ atsuDown: true, hint: 1 }, {}]) {
     const fallback = await scenario(options).run();

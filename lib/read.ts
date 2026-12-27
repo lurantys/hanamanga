@@ -1,5 +1,6 @@
 import { withDeadline } from "./deadline";
 import { getWeebLookupData } from "./weebcentral";
+import { TtlCache } from "./ttl-cache";
 import { cache } from "react";
 import { stableCache } from "@/lib/stable-cache";
 import type { Manga, MangaListResult } from "./mangadex";
@@ -12,7 +13,7 @@ import {
   type AtsuChapter,
   type AtsuMatch,
 } from "./atsu";
-import { fetchCatalogMangaWithFallback as fetchCatalogManga } from "./catalog";
+import { aniListRef, fetchCatalogMangaWithFallback as fetchCatalogManga } from "./catalog";
 import { parseMangaId } from "./source";
 import { fetchAniListList } from "./anilist";
 
@@ -117,10 +118,10 @@ const cachedWeebChapters = stableCache(
     };
   },
   ["weebcentral-chapters-v1"],
-  { revalidate: 300 },
+  { revalidate: 1800 },
 );
 
-export const getChapterSource = cache(async (id: string, alternate = false): Promise<ChapterSource | null> => {
+async function lookupChapters(id: string, alternate: boolean): Promise<ChapterSource | null> {
   if (!alternate) {
     const atsu = await withDeadline(getAtsuMatch(id), 6000, "Atsu lookup").catch(() => null);
     if (atsu?.chapters.some((chapter) => chapter.pageCount > 0)) {
@@ -132,7 +133,28 @@ export const getChapterSource = cache(async (id: string, alternate = false): Pro
       };
     }
   }
-  return withDeadline(cachedWeebChapters(id), 12000, "WeebCentral lookup");
+  // A saved Atsu URL and a new AniList URL for the same series must reuse
+  // one chapter list. Keep the original ID on the reader's progress entry.
+  const ref = await aniListRef(id);
+  const key = ref ? `al:${ref}` : id;
+  return withDeadline(cachedWeebChapters(key), 12000, "WeebCentral lookup");
+}
+
+// The home feed needs only recent chapter numbers and dates. Share those
+// public results with the reader without retaining anyone's library.
+const recent = new TtlCache<{ expires: number; chapters: AtsuChapter[] }>(3000);
+export function recentChapters(id: string) {
+  return recent.get(id)?.chapters;
+}
+
+export const getChapterSource = cache(async (id: string, alternate = false) => {
+  const list = await lookupChapters(id, alternate);
+  const chapters = (list?.chapters ?? [])
+    .filter((chapter) => chapter.createdAt > 0 && Number.isFinite(chapter.createdAt))
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, 5);
+  recent.set(id, { chapters, expires: Date.now() + 30 * 60_000 });
+  return list;
 });
 
 export async function resolveFirstChapter(mangaId: string): Promise<string | null> {

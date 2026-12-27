@@ -1,0 +1,26 @@
+name: Probe anime streams from Oracle
+
+# Read-only check: runs a script in memory on the server and changes nothing.
+on:
+  workflow_dispatch:
+  push:
+    branches: [anime]
+    paths: [scripts/probe-anime.ts, .github/workflows/probe-anime.yml]
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: npx --yes esbuild@0.25 scripts/probe-anime.ts --bundle --platform=node --format=cjs --outfile=/tmp/probe.cjs
+      - env:
+          SSH_KEY: ${{ secrets.ORACLE_SSH_KEY }}
+          HOST: ${{ secrets.ORACLE_HOST }}
+          KNOWN_HOSTS: ${{ secrets.ORACLE_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key "ubuntu@$HOST" 'timeout 300 node --max-old-space-size=256 -' < /tmp/probe.cjs

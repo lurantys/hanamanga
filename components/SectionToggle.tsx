@@ -25,7 +25,7 @@ export function SectionToggle({ className = "" }: { className?: string }) {
     <nav aria-label="Switch between manga and anime" className={`relative grid h-9 grid-cols-2 rounded-full border border-white/10 bg-zinc-900/60 p-1 text-xs font-semibold leading-none ${className}`}>
       <span
         aria-hidden
-        className="absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-zinc-100 transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)]"
+        className="absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-zinc-100 transition-transform duration-[520ms] ease-(--spring)"
         style={{ transform: `translateX(${section === "anime" ? 100 : 0}%)` }}
       />
       {SECTIONS.map(({ id, label }) => (

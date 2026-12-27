@@ -97,7 +97,7 @@ export function MobileTabBar() {
           style={{
             transform: `translateX(${activeIndex * 55}px)`,
             transition:
-              "transform 300ms cubic-bezier(0.34, 1.56, 0.64, 1), width 160ms cubic-bezier(0.32, 0.72, 0, 1), opacity 100ms ease",
+              "transform 520ms var(--spring), width 160ms cubic-bezier(0.32, 0.72, 0, 1), opacity 100ms ease",
           }}
         >
           <div className="pointer-events-none absolute inset-0 rounded-full bg-gradient-to-b from-white/[0.26] via-white/[0.08] to-transparent opacity-90" />

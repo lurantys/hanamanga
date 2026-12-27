@@ -615,6 +615,7 @@ export function Player(props: PlayerProps) {
       />
       <div
         ref={rootRef}
+        data-player-slot
         data-idle={hidden || undefined}
         aria-label={`${anime.title}, episode ${episode.number}`}
         role="region"

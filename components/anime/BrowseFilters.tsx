@@ -1,5 +1,6 @@
 "use client";
 
+import { Segments } from "@/components/Segments";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -145,7 +146,7 @@ export function BrowseFilters({ filters: base, genreOptions }: { filters: Filter
   return (
     <div className="mb-6 space-y-3">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="flex flex-wrap gap-1.5 rounded-full border border-white/10 bg-zinc-900/60 p-1 backdrop-blur-xl">
+        <Segments id="anime-browse-sort" className="flex flex-wrap gap-1.5 rounded-full border border-white/10 bg-zinc-900/60 p-1 backdrop-blur-xl">
           {SORTS.map((option) => (
             <Link
               key={option.key}
@@ -154,14 +155,14 @@ export function BrowseFilters({ filters: base, genreOptions }: { filters: Filter
               aria-current={sort === option.key ? "page" : undefined}
               className={`rounded-full px-4 py-1.5 text-sm font-medium transition active:scale-[0.97] ${
                 sort === option.key
-                  ? "bg-zinc-100 text-zinc-950"
+                  ? ""
                   : "text-zinc-300 hover:bg-zinc-800 hover:text-white"
               }`}
             >
               {option.label}
             </Link>
           ))}
-        </div>
+        </Segments>
 
         <CustomSelect
           label="Filter by status"
@@ -214,7 +215,7 @@ export function BrowseFilters({ filters: base, genreOptions }: { filters: Filter
               setDrawerState((state) => state === "closing" ? "closed" : state);
             }
           }}
-          className={`${drawerOpen ? "glass-in" : "filters-out"} rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5 backdrop-blur-xl outline-none`}
+          className={`${drawerOpen ? "glass-in [--bubble-from:.94] [--bubble-origin:top]" : "filters-out"} rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5 backdrop-blur-xl outline-none`}
         >
           <div className="grid gap-6 md:grid-cols-2">
             <div>

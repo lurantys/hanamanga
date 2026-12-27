@@ -1,5 +1,7 @@
 "use client";
 
+import { bubble } from "@/components/motion";
+import { Segments } from "@/components/Segments";
 import { changeCollection } from "@/components/collectionMotion";
 
 import Image from "next/image";
@@ -228,9 +230,10 @@ function CardMenu({
 
       {open && (
         <div
+          ref={bubble}
           role="menu"
           aria-label={`${title} actions`}
-          className={`${popoverSurface} absolute right-0 top-full z-50 mt-2 w-48 overflow-hidden p-1.5`}
+          className={`${popoverSurface} [--bubble-origin:top_right] absolute right-0 top-full z-50 mt-2 w-48 overflow-hidden p-1.5`}
         >
           {onToggleRead && (
             <>
@@ -605,7 +608,7 @@ export default function LibraryPage() {
             />
           </div>
 
-          <div className="flex rounded-full border border-white/10 bg-zinc-900/60 p-1 backdrop-blur-xl">
+          <Segments className="flex rounded-full border border-white/10 bg-zinc-900/60 p-1 backdrop-blur-xl">
             {FILTERS.map((option) => (
               <button
                 key={option.key}
@@ -615,14 +618,14 @@ export default function LibraryPage() {
                 aria-pressed={filter === option.key}
                 className={`rounded-full px-4 py-1.5 text-sm font-medium transition duration-200 active:scale-[0.97] ${focusRing} ${
                   filter === option.key
-                    ? "bg-zinc-100 text-zinc-950"
+                    ? ""
                     : "text-zinc-400 hover:bg-zinc-800 hover:text-white"
                 }`}
               >
                 {option.label}
               </button>
             ))}
-          </div>
+          </Segments>
 
           <CustomSelect
             label="Sort library"
@@ -631,7 +634,7 @@ export default function LibraryPage() {
             onChange={(value) => changeCollection(() => setSort(value as SortKey))}
           />
 
-          <div className="flex gap-1.5 rounded-full border border-white/10 bg-zinc-900/60 p-1 backdrop-blur-xl">
+          <Segments className="flex gap-1.5 rounded-full border border-white/10 bg-zinc-900/60 p-1 backdrop-blur-xl">
             <button
               type="button"
               onClick={() => changeCollection(() => setView("grid"))}
@@ -639,7 +642,7 @@ export default function LibraryPage() {
               aria-pressed={view === "grid"}
               className={`flex h-8 w-8 items-center justify-center rounded-full transition duration-200 active:scale-[0.97] ${focusRing} ${
                 view === "grid"
-                  ? "bg-zinc-100 text-zinc-950"
+                  ? ""
                   : "text-zinc-400 hover:bg-zinc-800 hover:text-white"
               }`}
             >
@@ -666,7 +669,7 @@ export default function LibraryPage() {
               aria-pressed={view === "list"}
               className={`flex h-8 w-8 items-center justify-center rounded-full transition duration-200 active:scale-[0.97] ${focusRing} ${
                 view === "list"
-                  ? "bg-zinc-100 text-zinc-950"
+                  ? ""
                   : "text-zinc-400 hover:bg-zinc-800 hover:text-white"
               }`}
             >
@@ -684,7 +687,7 @@ export default function LibraryPage() {
                 <path d="M3 6h.01M3 12h.01M3 18h.01" />
               </svg>
             </button>
-          </div>
+          </Segments>
         </div>
         </div>
       )}

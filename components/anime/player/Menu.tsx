@@ -1,5 +1,7 @@
 "use client";
 
+import { bubble } from "@/components/motion";
+import { Segments } from "@/components/Segments";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { dropdownItem, dropdownItemDefault, dropdownItemSelected, focusRing, popoverSurface } from "@/lib/ui";
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
@@ -19,6 +21,8 @@ export function MenuPanel({ page, back, label, children, onClose }: { page: stri
     observer.observe(content);
     return () => observer.disconnect();
   }, [page]);
+
+  useLayoutEffect(() => bubble(boxRef.current), []);
 
   return (
     <>
@@ -72,7 +76,7 @@ export function MenuToggle({ label, checked, onChange }: { label: string; checke
     <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className={`${dropdownItem} ${dropdownItemDefault} justify-between`}>
       {label}
       <span className={`relative h-5 w-9 shrink-0 rounded-full transition-colors duration-200 ${checked ? "bg-red-500" : "bg-zinc-700"}`}>
-        <span className="absolute left-0 top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform duration-200" style={{ transform: `translateX(${checked ? 1.125 : 0.125}rem)` }} />
+        <span className="absolute left-0 top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform duration-[420ms] ease-(--spring-bouncy)" style={{ transform: `translateX(${checked ? 1.125 : 0.125}rem)` }} />
       </span>
     </button>
   );
@@ -83,18 +87,18 @@ export function MenuChoice<T extends string | number>({ label, value, options, o
   return (
     <div className="px-3 py-2">
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-zinc-500">{label}</p>
-      <div className="flex rounded-full border border-white/10 bg-zinc-900/60 p-1">
+      <Segments className="flex rounded-full border border-white/10 bg-zinc-900/60 p-1">
         {options.map((option) => (
           <button
             key={String(option.value)} type="button" aria-pressed={option.value === value} onClick={() => onChange(option.value)}
             className={`flex-1 rounded-full px-2 py-1 text-xs font-semibold transition duration-200 active:scale-[0.97] ${focusRing} ${
-              option.value === value ? "bg-zinc-100 text-zinc-950" : "text-zinc-300 hover:bg-zinc-800 hover:text-white"
+              option.value === value ? "" : "text-zinc-300 hover:bg-zinc-800 hover:text-white"
             }`}
           >
             {option.label}
           </button>
         ))}
-      </div>
+      </Segments>
     </div>
   );
 }

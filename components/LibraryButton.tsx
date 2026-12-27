@@ -1,5 +1,6 @@
 "use client";
 
+import { bubble } from "@/components/motion";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   getLibrarySnapshot,
@@ -118,7 +119,7 @@ export function LibraryButton({ manga, className = "" }: LibraryButtonProps) {
         </svg>
       </button>
       {open && (
-        <div role="menu" aria-label={`${manga.title} reading list status`} className={`${popoverSurface} absolute left-0 top-full z-50 mt-2 w-56 overflow-hidden p-1.5`}>
+        <div ref={bubble} role="menu" aria-label={`${manga.title} reading list status`} className={`${popoverSurface} absolute left-0 top-full z-50 mt-2 w-56 overflow-hidden p-1.5`}>
           <button
             type="button"
             role="menuitem"

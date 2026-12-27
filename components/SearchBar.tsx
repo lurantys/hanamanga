@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { SearchLiveResults as AnimeSearchLiveResults } from "./anime/SearchLiveResults";
 import { SearchLiveResults } from "./SearchLiveResults";
 import { SearchIcon, CloseIcon } from "./icons";
+import { bubble, reducedMotion, springEasing } from "./motion";
 import { useSection } from "@/lib/anime/section";
 import { popoverSurface, focusRing } from "@/lib/ui";
 
@@ -17,11 +18,26 @@ export function SearchBar() {
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const closingWidth = useRef(0);
+
   const close = useCallback(() => {
+    closingWidth.current = containerRef.current?.offsetWidth ?? 0;
     setOpen(false);
     setQuery("");
     setDebouncedQuery("");
   }, []);
+
+  // The field shrinks back into the round button it grew from.
+  useLayoutEffect(() => {
+    const width = closingWidth.current;
+    closingWidth.current = 0;
+    if (open || !width || reducedMotion()) return;
+    buttonRef.current?.animate(
+      [{ width: `${width}px`, justifyContent: "flex-start", paddingLeft: "14px" }, { width: "36px", justifyContent: "flex-start", paddingLeft: "9px" }],
+      { duration: 480, easing: springEasing("--spring") },
+    );
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -117,8 +133,9 @@ export function SearchBar() {
 
           {debouncedQuery && (
             <div
+              ref={bubble}
               id="header-search-results"
-              className={`${popoverSurface} absolute right-0 top-full z-50 mt-2 w-[min(24rem,calc(100vw-2rem))] overflow-hidden p-4`}
+              className={`${popoverSurface} [--bubble-origin:top_right] absolute right-0 top-full z-50 mt-2 w-[min(24rem,calc(100vw-2rem))] overflow-hidden p-4`}
             >
               <LiveResults
                 key={debouncedQuery}
@@ -130,6 +147,7 @@ export function SearchBar() {
         </div>
       ) : (
         <button
+          ref={buttonRef}
           type="button"
           onClick={() => setOpen(true)}
           aria-label={`Search ${section}`}

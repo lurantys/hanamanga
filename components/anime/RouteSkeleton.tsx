@@ -153,7 +153,7 @@ function WatchSkeleton() {
       </div>
       <div className="mx-auto grid max-w-[1680px] gap-6 sm:px-5 sm:pt-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div>
-          <Block className="aspect-video w-full rounded-none bg-zinc-900 sm:rounded-2xl" />
+          <div data-player-slot className="aspect-video max-h-[calc(100dvh-5.5rem)] w-full bg-zinc-900 motion-safe:animate-pulse sm:rounded-2xl" />
           <div className="space-y-3 px-5 pt-6 sm:px-0"><Block className="h-7 w-2/3 rounded-md" /><Block className="h-4 w-full rounded-md" /><Block className="h-4 w-4/5 rounded-md" /></div>
         </div>
         <div className="hidden space-y-2 lg:block">{Array.from({ length: 7 }, (_, i) => <Block key={i} className="h-[74px]" />)}</div>

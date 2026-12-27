@@ -1,5 +1,6 @@
 "use client";
 
+import { Segments } from "@/components/Segments";
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -144,7 +145,7 @@ export default function LoginForm() {
           </span>
         </div>
 
-        <div className="flex rounded-full border border-white/10 bg-zinc-900/60 p-1 backdrop-blur-xl">
+        <Segments className="flex rounded-full border border-white/10 bg-zinc-900/60 p-1 backdrop-blur-xl">
           {(["signin", "signup"] as const).map((m) => (
             <button
               key={m}
@@ -153,14 +154,14 @@ export default function LoginForm() {
               aria-pressed={mode === m}
               className={`flex-1 rounded-full px-4 py-2.5 text-sm font-semibold transition duration-200 active:scale-[0.97] ${focusRing} ${
                 mode === m
-                  ? "bg-zinc-100 text-zinc-950"
+                  ? ""
                   : "text-zinc-400 hover:bg-zinc-800 hover:text-white"
               }`}
             >
               {m === "signin" ? "Sign in" : "Create account"}
             </button>
           ))}
-        </div>
+        </Segments>
 
         <h1 className="mt-8 text-center text-2xl font-extrabold tracking-tight text-white md:text-3xl">
           {mode === "signin" ? "Welcome back" : "Join Hana"}

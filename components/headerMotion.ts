@@ -1,19 +1,6 @@
-/** CSS linear() easing for a damped spring; bounce 0 settles without overshoot. */
-function spring(bounce: number): string {
-  const damping = 1 - bounce;
-  const speed = 7 / damping;
-  const wave = speed * Math.sqrt(Math.max(1e-6, 1 - damping * damping));
-  const points = Array.from({ length: 41 }, (_, i) => {
-    const t = i / 40;
-    const value = 1 - Math.exp(-damping * speed * t) * (Math.cos(wave * t) + ((damping * speed) / wave) * Math.sin(wave * t));
-    return (i === 40 ? 1 : value).toFixed(4);
-  });
-  return `linear(${points.join(",")})`;
-}
+import { reducedMotion, springEasing } from "./motion";
 
 const DURATION = 720;
-const SHAPE = spring(0.22);
-const BOUNCY = spring(0.42);
 const running = new WeakMap<HTMLElement, Animation[]>();
 
 /**
@@ -31,17 +18,17 @@ export function morphHeader(island: HTMLElement, shape: string) {
   const from = read();
   running.get(island)?.forEach((animation) => animation.cancel());
   island.dataset.shape = shape;
-  if (!from.width || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (!from.width || reducedMotion()) return;
   const to = read();
 
   running.set(island, [
     island.animate(
       [from, to].map((s) => ({ width: `${s.width}px`, paddingLeft: s.paddingLeft, paddingRight: s.paddingRight })),
-      { duration: DURATION, easing: SHAPE },
+      { duration: DURATION, easing: springEasing("--spring") },
     ),
     island.animate(
       [{ height: `${from.height}px`, translate: `0 ${from.top - to.top}px` }, { height: `${to.height}px`, translate: "0 0" }],
-      { duration: DURATION, easing: BOUNCY },
+      { duration: DURATION, easing: springEasing("--spring-bouncy") },
     ),
     // Stays a round bubble until it nearly touches the edges, and is round again as soon as it leaves them.
     island.animate(

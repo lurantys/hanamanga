@@ -1,5 +1,6 @@
 "use client";
 
+import { bubble } from "@/components/motion";
 import { useEffect, useRef, useState } from "react";
 import {
   dropdownItem,
@@ -69,6 +70,7 @@ export function CustomSelect({ label, value, options, onChange }: CustomSelectPr
 
       {open && (
         <div
+          ref={bubble}
           role="listbox"
           aria-label={label}
           className={`${popoverSurface} absolute left-0 top-full z-50 mt-2 max-h-72 min-w-full w-max max-w-[min(20rem,calc(100vw-2rem))] overflow-auto p-1.5`}

@@ -1,5 +1,6 @@
 "use client";
 
+import { Segments } from "@/components/Segments";
 import {
   useCallback,
   useEffect,
@@ -162,7 +163,7 @@ function Segmented<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div className="flex rounded-full border border-white/10 bg-zinc-900/60 p-1">
+    <Segments className="flex rounded-full border border-white/10 bg-zinc-900/60 p-1">
       {options.map((option) => (
         <button
           key={option.value}
@@ -172,14 +173,14 @@ function Segmented<T extends string>({
           aria-pressed={value === option.value}
           className={`flex-1 rounded-full px-4 py-1.5 text-sm font-medium transition duration-200 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
             value === option.value
-              ? "bg-zinc-100 text-zinc-950"
+              ? ""
               : "text-zinc-300 hover:bg-zinc-800 hover:text-white"
           }`}
         >
           {option.label}
         </button>
       ))}
-    </div>
+    </Segments>
   );
 }
 
@@ -1611,7 +1612,7 @@ export function Reader({
                   ref={listRef}
                   id="reader-chapter-list"
                   role="menu"
-                  className={`${popoverSurface} absolute left-0 right-0 top-full z-40 mt-2 max-h-80 overflow-y-auto overscroll-y-contain p-1.5`}
+                  className={`${popoverSurface} [--bubble-from:.88] [--bubble-origin:top] absolute left-0 right-0 top-full z-40 mt-2 max-h-80 overflow-y-auto overscroll-y-contain p-1.5`}
                 >
                   {chapters.map((chapter) => {
                     const isActive = chapter.id === currentChapterId;

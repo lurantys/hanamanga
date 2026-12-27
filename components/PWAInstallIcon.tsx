@@ -136,7 +136,7 @@ export function PWAInstallIcon() {
             role="dialog"
             aria-modal="true"
             aria-label="Add to Home Screen"
-            className="glass-in w-full max-w-sm rounded-[1.75rem] border border-white/10 bg-zinc-950/95 p-5 shadow-[0_24px_60px_rgba(0,0,0,0.6)] backdrop-blur-2xl"
+            className="glass-in [--bubble-from:.85] [--bubble-origin:bottom] w-full max-w-sm rounded-[1.75rem] border border-white/10 bg-zinc-950/95 p-5 shadow-[0_24px_60px_rgba(0,0,0,0.6)] backdrop-blur-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-3">

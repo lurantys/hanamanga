@@ -1,5 +1,6 @@
 "use client";
 
+import { Segments } from "@/components/Segments";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -157,18 +158,18 @@ export function WatchExperience({ anime, episodes }: { anime: Anime; episodes: E
                   <p className="mt-0.5 text-xs text-zinc-500">Hana switches by itself when one stops responding.</p>
                 </div>
                 {tracks.length > 0 && (
-                  <div className="flex rounded-full border border-white/10 bg-zinc-900/60 p-1">
+                  <Segments className="flex rounded-full border border-white/10 bg-zinc-900/60 p-1">
                     {tracks.map((t) => (
                       <button
                         key={t.id} type="button" aria-pressed={t.id === track?.id} onClick={() => setPrefs({ track: t.id })}
                         className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition duration-200 active:scale-[0.97] sm:text-sm sm:font-medium ${focusRing} ${
-                          t.id === track?.id ? "bg-zinc-100 text-zinc-950" : "text-zinc-300 hover:bg-zinc-800 hover:text-white"
+                          t.id === track?.id ? "" : "text-zinc-300 hover:bg-zinc-800 hover:text-white"
                         }`}
                       >
                         {TRACK_LABEL[t.id]}
                       </button>
                     ))}
-                  </div>
+                  </Segments>
                 )}
               </div>
               <div key={track?.id ?? status} className="collection-reveal mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">

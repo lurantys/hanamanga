@@ -1,5 +1,6 @@
 "use client";
 
+import { Segments } from "@/components/Segments";
 import Image from "next/image";
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
@@ -78,7 +79,7 @@ export function LibraryView() {
     if (finished[i.anime.key]) setFinished(i.anime.key, false);
   });
   const isSaved = (i: Item) => library.includes(i.anime);
-  const pill = (active: boolean) => (active ? "bg-zinc-100 text-zinc-950" : "text-zinc-400 hover:bg-zinc-800 hover:text-white");
+  const pill = (active: boolean) => (active ? "" : "text-zinc-400 hover:bg-zinc-800 hover:text-white");
 
   const actions = (i: Item) => (
     <>
@@ -118,7 +119,7 @@ export function LibraryView() {
                 className="w-full appearance-none rounded-full border border-white/10 bg-zinc-900/60 py-2.5 pl-10 pr-4 text-[16px] font-medium text-zinc-200 outline-none backdrop-blur-xl transition-colors duration-200 placeholder:text-zinc-500 hover:border-white/25 focus:border-red-400/50 sm:text-sm"
               />
             </div>
-            <div className="flex rounded-full border border-white/10 bg-zinc-900/60 p-1 backdrop-blur-xl">
+            <Segments className="flex rounded-full border border-white/10 bg-zinc-900/60 p-1 backdrop-blur-xl">
               {FILTERS.map((option) => (
                 <button
                   key={option.key} type="button" aria-pressed={filter === option.key}
@@ -128,9 +129,9 @@ export function LibraryView() {
                   {option.label}
                 </button>
               ))}
-            </div>
+            </Segments>
             <CustomSelect label="Sort library" value={sort} options={SORTS} onChange={(value) => changeCollection(() => setSort(value))} />
-            <div className="flex gap-1.5 rounded-full border border-white/10 bg-zinc-900/60 p-1 backdrop-blur-xl">
+            <Segments className="flex gap-1.5 rounded-full border border-white/10 bg-zinc-900/60 p-1 backdrop-blur-xl">
               {(["grid", "list"] as const).map((value) => (
                 <button
                   key={value} type="button" aria-label={`${value === "grid" ? "Grid" : "List"} view`} aria-pressed={view === value}
@@ -144,7 +145,7 @@ export function LibraryView() {
                   )}
                 </button>
               ))}
-            </div>
+            </Segments>
           </div>
         )}
 

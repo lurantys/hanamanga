@@ -1,5 +1,6 @@
 "use client";
 
+import { Segments } from "@/components/Segments";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -54,7 +55,7 @@ export function EpisodeList({ animeKey, coverUrl, episodes }: { animeKey: string
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="flex rounded-full border border-white/10 bg-zinc-900/60 p-1">
+        <Segments className="flex rounded-full border border-white/10 bg-zinc-900/60 p-1">
           {(["oldest", "newest"] as const).map((value) => (
             <button
               key={value}
@@ -62,13 +63,13 @@ export function EpisodeList({ animeKey, coverUrl, episodes }: { animeKey: string
               onClick={() => { setOrder(value); setRevealed(BATCH); }}
               aria-pressed={order === value}
               className={`rounded-full px-4 py-1.5 text-sm font-medium transition duration-200 active:scale-[0.97] ${focusRing} ${
-                order === value ? "bg-zinc-100 text-zinc-950" : "text-zinc-300 hover:bg-zinc-800 hover:text-white"
+                order === value ? "" : "text-zinc-300 hover:bg-zinc-800 hover:text-white"
               }`}
             >
               {value === "newest" ? "Newest" : "Oldest"}
             </button>
           ))}
-        </div>
+        </Segments>
         {ranges.length > 1 && (
           <CustomSelect label="Episode range" value={range} options={ranges} onChange={(value) => { setRange(value); setRevealed(BATCH); }} />
         )}

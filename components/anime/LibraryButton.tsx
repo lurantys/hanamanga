@@ -1,5 +1,6 @@
 "use client";
 
+import { bubble } from "@/components/motion";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { addToLibrary, getProgress, isFinished, isInLibrary, removeFromLibrary, setFinished, subscribe } from "@/lib/anime/storage";
 import type { Anime } from "@/lib/anime/types";
@@ -46,7 +47,7 @@ export function LibraryButton({ anime }: { anime: Anime }) {
         <ChevronDownIcon className={`h-3.5 w-3.5 opacity-70 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
-        <div role="menu" aria-label={`${anime.title} list status`} className={`${popoverSurface} absolute left-0 top-full z-50 mt-2 w-56 overflow-hidden p-1.5 text-left`}>
+        <div ref={bubble} role="menu" aria-label={`${anime.title} list status`} className={`${popoverSurface} absolute left-0 top-full z-50 mt-2 w-56 overflow-hidden p-1.5 text-left`}>
           <button
             type="button" role="menuitem"
             onClick={run(() => { addToLibrary(anime); if (finished) setFinished(anime.key, false); })}

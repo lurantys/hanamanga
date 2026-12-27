@@ -1,5 +1,6 @@
 "use client";
 
+import { Segments } from "@/components/Segments";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { AtsuChapter, AtsuScanlator } from "@/lib/atsu";
@@ -185,7 +186,7 @@ export function AtsuChapterList({
           <span />
         )}
 
-        <div className="flex rounded-full border border-white/10 bg-zinc-900/60 p-1">
+        <Segments className="flex rounded-full border border-white/10 bg-zinc-900/60 p-1">
           {(["newest", "oldest"] as const).map((value) => (
             <button
               key={value}
@@ -194,14 +195,14 @@ export function AtsuChapterList({
               aria-pressed={order === value}
               className={`rounded-full px-4 py-1.5 text-sm font-medium transition duration-200 active:scale-[0.97] ${focusRing} ${
                 order === value
-                  ? "bg-zinc-100 text-zinc-950"
+                  ? ""
                   : "text-zinc-300 hover:bg-zinc-800 hover:text-white"
               }`}
             >
               {value === "newest" ? "Newest" : "Oldest"}
             </button>
           ))}
-        </div>
+        </Segments>
         {groupChapters.length > 0 && (
           <button
             type="button"

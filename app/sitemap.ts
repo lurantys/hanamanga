@@ -1,7 +1,6 @@
 import type { MetadataRoute } from "next";
 import { stableCache } from "@/lib/stable-cache";
 import { fetchAniListList } from "@/lib/anilist";
-import { fetchMangaList } from "@/lib/mangadex";
 import { SITE_URL } from "@/lib/site";
 
 export const revalidate = 3600;
@@ -41,13 +40,7 @@ const cachedMangaRoutes = stableCache(
           })
         ).data;
       } catch {
-        data = (
-          await fetchMangaList({
-            limit: PER_PAGE,
-            offset: page * PER_PAGE,
-            order: { followedCount: "desc" },
-          })
-        ).data;
+        break;
       }
       for (const manga of data) {
         mangaRoutes.push({
@@ -61,7 +54,7 @@ const cachedMangaRoutes = stableCache(
     }
     return mangaRoutes;
   },
-  ["sitemap-manga-routes"],
+  ["sitemap-manga-routes-al"],
   { revalidate: 3600 },
 );
 

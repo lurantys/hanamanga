@@ -1,13 +1,8 @@
+import { withDeadline } from "./deadline";
+import { getWeebLookupData } from "./weebcentral";
 import { cache } from "react";
 import { stableCache } from "@/lib/stable-cache";
-import {
-  fetchAggregate,
-  fetchFeed,
-  fetchMangaList,
-  type Chapter,
-  type Manga,
-  type MangaListResult,
-} from "./mangadex";
+import type { Manga, MangaListResult } from "./mangadex";
 import {
   chaptersOfScanlator,
   fetchAtsuChapters,
@@ -17,22 +12,9 @@ import {
   type AtsuChapter,
   type AtsuMatch,
 } from "./atsu";
-import { fetchCatalogManga, getAtsuRow } from "./catalog";
+import { fetchCatalogMangaWithFallback as fetchCatalogManga } from "./catalog";
 import { parseMangaId } from "./source";
-import { matchToMangaDex } from "./integrations";
 import { fetchAniListList } from "./anilist";
-import {
-  fetchKatanaChapters,
-  findKatanaManga,
-  type KatanaChapter,
-  type KatanaManga,
-} from "./mangakatana";
-import {
-  fetchWeebFirstChapter,
-  getWeebLookupData,
-  type WeebChapter,
-  type WeebManga,
-} from "./weebcentral";
 
 const HOME_ROWS_REVALIDATE = 300;
 const SOURCE_REVALIDATE = 3600;
@@ -44,28 +26,8 @@ const cachedTrending = stableCache(
   { revalidate: HOME_ROWS_REVALIDATE, tags: ["home-trending"] },
 );
 
-/**
- * Home rows are AniList-backed; when AniList is down they fall back to
- * uncached MangaDex equivalents (covers already proxied) so the home page
- * stays populated. Fallbacks are NOT Data-Cached — a transient AniList 429
- * must not stick `mangadex:` rows into the 300s home cache.
- */
-async function trendingFallback(limit: number): Promise<MangaListResult> {
-  const { data } = await fetchMangaList({
-    limit: Math.max(limit, 60),
-    order: { followedCount: "desc" },
-    withStats: true,
-  });
-  return { data: data.slice(0, limit), total: limit, offset: 0, limit };
-}
+export const getTrending = cache(cachedTrending);
 
-export const getTrending = cache(async (limit = 18) => {
-  try {
-    return await cachedTrending(limit);
-  } catch {
-    return trendingFallback(limit);
-  }
-});
 const cachedWebtoonsAl = stableCache(
   async (limit = 18): Promise<MangaListResult> =>
     fetchAniListList({ limit, sort: "popular", origin: "KR" }),
@@ -87,33 +49,9 @@ const cachedMangaAl = stableCache(
   { revalidate: HOME_ROWS_REVALIDATE, tags: ["home-manga"] },
 );
 
-/**
- * Home KR/CN rows are AniList-first while AniList is up (AniList excludes
- * NOVEL/ONE_SHOT from list queries, so no text novels). When AniList is
- * down they fall back to the Atsumaru rows (novel-free since the
- * `medium:!=Novel` catalog filter).
- */
-export const getWebtoons = cache(async (limit = 18) => {
-  try {
-    return (await cachedWebtoonsAl(limit)).data;
-  } catch {
-    return getAtsuRow("Manwha", limit);
-  }
-});
-export const getManhua = cache(async (limit = 18) => {
-  try {
-    return (await cachedManhuaAl(limit)).data;
-  } catch {
-    return getAtsuRow("Manhua", limit);
-  }
-});
-export const getManga = cache(async (limit = 18) => {
-  try {
-    return (await cachedMangaAl(limit)).data;
-  } catch {
-    return getAtsuRow("Manga", limit);
-  }
-});
+export const getWebtoons = cache(async (limit = 18) => (await cachedWebtoonsAl(limit)).data);
+export const getManhua = cache(async (limit = 18) => (await cachedManhuaAl(limit)).data);
+export const getManga = cache(async (limit = 18) => (await cachedMangaAl(limit)).data);
 
 // Deterministic rotation (not Math.random): every server render in the
 // same window picks the same hero, so navigations, revalidations and
@@ -139,15 +77,12 @@ const cachedAtsuMatch = stableCache(
       const chapters = await fetchAtsuChapters(ref).catch(() => manga.chapters);
       return { match: { manga, matchedByLink: true }, chapters };
     }
-    try {
-      const manga = await fetchCatalogManga(mangaId, { withStats: false });
-      const match = await findAtsuManga({ title: manga.title, links: manga.links });
-      if (!match) return null;
-      const chapters = await fetchAtsuChapters(match.manga.id);
-      return { match, chapters };
-    } catch {
-      return null;
-    }
+    // Let provider failures escape the persistent cache. Callers handle outages.
+    const manga = await fetchCatalogManga(mangaId);
+    const match = await findAtsuManga({ title: manga.title, links: manga.links });
+    if (!match) return null;
+    const chapters = await fetchAtsuChapters(match.manga.id);
+    return { match, chapters };
   },
   ["resolve-atsu-match-v3"],
   { revalidate: SOURCE_REVALIDATE },
@@ -155,138 +90,54 @@ const cachedAtsuMatch = stableCache(
 
 export const getAtsuMatch = cache((mangaId: string) => cachedAtsuMatch(mangaId));
 
-type KatanaLookup = {
-  manga: KatanaManga | null;
-  chapters: KatanaChapter[];
+export type ChapterSource = {
+  source: "atsu" | "weebcentral";
+  atsuId?: string;
+  scanlators: { id: string; name: string }[];
+  chapters: AtsuChapter[];
 };
 
-const cachedKatanaLookup = stableCache(
-  async (title: string, altTitles: string[]): Promise<KatanaLookup> => {
-    const manga = await findKatanaManga(title, altTitles);
-    if (!manga) return { manga: null, chapters: [] };
-    const chapters = await fetchKatanaChapters(manga);
-    return { manga, chapters };
+const cachedWeebChapters = stableCache(
+  async (id: string): Promise<ChapterSource | null> => {
+    const manga = await fetchCatalogManga(id);
+    const { chapters } = await getWeebLookupData([manga.title, ...(manga.altTitles ?? [])]);
+    if (!chapters.length) return null;
+    return {
+      source: "weebcentral",
+      scanlators: [{ id: "weebcentral", name: "WeebCentral" }],
+      chapters: chapters.map((chapter, index) => ({
+        id: chapter.id,
+        title: chapter.label,
+        number: chapter.number,
+        createdAt: Date.parse(chapter.publishedAt ?? "") || 0,
+        scanlationMangaId: "weebcentral",
+        index,
+        pageCount: 0, // Unknown until the chapter is opened.
+      })),
+    };
   },
-  ["resolve-katana-lookup-v2"],
-  { revalidate: SOURCE_REVALIDATE },
+  ["weebcentral-chapters-v1"],
+  { revalidate: 300 },
 );
 
-export const getKatanaLookup = cache((manga: { title: string; altTitles?: string[] }) =>
-  cachedKatanaLookup(manga.title, manga.altTitles ?? []));
-
-type WeebLookup = {
-  manga: WeebManga | null;
-  chapters: WeebChapter[];
-};
-
-const cachedWeebLookup = stableCache(
-  async (title: string, altTitles: string[]): Promise<WeebLookup> => {
-    const lookup = await getWeebLookupData([title, ...altTitles]);
-    return { manga: lookup.manga, chapters: lookup.chapters };
-  },
-  ["resolve-weeb-lookup-v2"],
-  { revalidate: SOURCE_REVALIDATE },
-);
-
-export const getWeebLookup = cache(
-  (manga: { title: string; altTitles?: string[] }) =>
-    cachedWeebLookup(manga.title, manga.altTitles ?? []),
-);
-
-const cachedMdFeed = stableCache(
-  async (ref: string): Promise<{ data: Chapter[]; total: number }> =>
-    fetchFeed(ref),
-  ["resolve-md-feed"],
-  { revalidate: 600 },
-);
-
-export const getMdFeed = cache((ref: string) => cachedMdFeed(ref));
-
-const cachedMdAggregate = stableCache(
-  async (ref: string): Promise<Awaited<ReturnType<typeof fetchAggregate>>> =>
-    fetchAggregate(ref),
-  ["resolve-md-aggregate"],
-  { revalidate: SOURCE_REVALIDATE },
-);
-
-export const getMdAggregate = cache((ref: string) =>
-  cachedMdAggregate(ref),
-);
-
-export const mdRefForManga = cache(async (manga: {
-  title: string;
-  altTitles?: string[];
-}): Promise<string | null> => cachedMdRefForManga(manga));
-
-const cachedMdRefForManga = stableCache(
-  async (manga: {
-    title: string;
-    altTitles?: string[];
-  }): Promise<string | null> => {
-    try {
-      const match = await matchToMangaDex({
-        title: manga.title,
-        altTitles: manga.altTitles,
-      });
-      return match?.id ?? null;
-    } catch {
-      return null;
+export const getChapterSource = cache(async (id: string, alternate = false): Promise<ChapterSource | null> => {
+  if (!alternate) {
+    const atsu = await withDeadline(getAtsuMatch(id), 6000, "Atsu lookup").catch(() => null);
+    if (atsu?.chapters.some((chapter) => chapter.pageCount > 0)) {
+      return {
+        source: "atsu",
+        atsuId: atsu.match.manga.id,
+        scanlators: atsu.match.manga.scanlators,
+        chapters: atsu.chapters,
+      };
     }
-  },
-  ["resolve-md-ref-v2"],
-  { revalidate: 3600 },
-);
-
-export async function mdRefForCatalogId(mangaId: string): Promise<string | null> {
-  const { source, ref } = parseMangaId(mangaId);
-  if (source === "mangadex") return ref;
-  try {
-    const manga = await fetchCatalogManga(mangaId, { withStats: false });
-    return mdRefForManga(manga);
-  } catch {
-    return null;
   }
-}
+  return withDeadline(cachedWeebChapters(id), 12000, "WeebCentral lookup");
+});
 
-async function resolveFirstChapterUncached(
-  mangaId: string,
-): Promise<string | null> {
-  try {
-    const atsu = await getAtsuMatch(mangaId).catch(() => null);
-    if (atsu) {
-      const scanlator = primaryScanlator(
-        atsu.match.manga.scanlators,
-        atsu.chapters,
-      );
-      const ordered = chaptersOfScanlator(atsu.chapters, scanlator?.id ?? "");
-      const first = ordered[0] ?? atsu.chapters[0];
-      if (first) return first.id;
-    }
-    const manga = await fetchCatalogManga(mangaId, { withStats: false });
-    const weebFirst = await fetchWeebFirstChapter([
-      manga.title,
-      ...(manga.altTitles ?? []),
-    ]).catch(() => null);
-    if (weebFirst) return weebFirst;
-    const katanaFirst = await getKatanaLookup(manga).then((lookup) => lookup.chapters[0]?.id ?? null).catch(() => null);
-    if (katanaFirst) return katanaFirst;
-    const mdRef = await mdRefForManga(manga);
-    if (!mdRef) return null;
-    const feed = await fetchFeed(mdRef);
-    const first = feed.data.find((chapter) => !chapter.externalUrl);
-    if (first) return first.id;
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-const cachedFirstChapter = stableCache(
-  (mangaId: string) => resolveFirstChapterUncached(mangaId),
-  ["resolve-first-chapter-v3"],
-  { revalidate: SOURCE_REVALIDATE },
-);
-
-export function resolveFirstChapter(mangaId: string): Promise<string | null> {
-  return cachedFirstChapter(mangaId);
+export async function resolveFirstChapter(mangaId: string): Promise<string | null> {
+  const list = await getChapterSource(mangaId);
+  if (!list) return null;
+  const group = primaryScanlator(list.scanlators, list.chapters);
+  return chaptersOfScanlator(list.chapters, group?.id ?? "")[0]?.id ?? list.chapters[0]?.id ?? null;
 }

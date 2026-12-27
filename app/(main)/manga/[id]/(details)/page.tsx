@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import MangaImage from "@/components/MangaImage";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -6,41 +7,32 @@ import { ErrorPage } from "@/components/ErrorPage";
 import { AtsuChapterList } from "@/components/AtsuChapterList";
 import { ExternalLinkLogo } from "@/components/BrandIcons";
 import { ContinueReadingButton } from "@/components/ContinueReadingButton";
-import { MangaChapterList } from "@/components/MangaChapterList";
 import { ExpandableDescription } from "@/components/ExpandableDescription";
 import { LibraryButton } from "@/components/LibraryButton";
 import { SeriesEta } from "@/components/SeriesEta";
-import { PlayButton } from "@/components/PlayButton";
 import { ReadNowButton } from "@/components/ReadNowButton";
 import { StarRating } from "@/components/StarRating";
-import { ctaPrimary } from "@/lib/ui";
 import { externalLinks } from "@/lib/external-links";
 import {
-  chapterNumberQuery,
   statusLabel,
   truncate,
-  type Chapter,
 } from "@/lib/mangadex";
 import { ratingBadgeClass, ratingTextClass, ratingTier } from "@/lib/rating";
 import {
   chaptersOfScanlator,
   primaryScanlator,
-  type AtsuChapter,
-  type AtsuMatch,
 } from "@/lib/atsu";
 import {
   fetchCatalogMangaWithFallback,
   isNotFoundError,
 } from "@/lib/catalog";
-import { getAtsuMatch, getKatanaLookup, getMdAggregate, getMdFeed, getWeebLookup, mdRefForManga } from "@/lib/read";
+import { getChapterSource } from "@/lib/read";
 import {
   ANILIST_DOWN_MESSAGE,
   isAniListDownError,
 } from "@/lib/anilist";
 import { parseMangaId } from "@/lib/source";
 import { withDeadline } from "@/lib/deadline";
-import { toCatalogChapter } from "@/lib/mangakatana";
-import { toWeebCatalogChapter } from "@/lib/weebcentral";
 
 type MangaPageProps = {
   params: Promise<{ id: string }>;
@@ -87,11 +79,11 @@ export default async function MangaPage({ params }: MangaPageProps) {
   const { source, ref } = parseMangaId(id);
 
   let manga;
-  let atsuMatchData;
+  let chapterSource;
   try {
-    [manga, atsuMatchData] = await Promise.all([
+    [manga, chapterSource] = await Promise.all([
       withDeadline(fetchCatalogMangaWithFallback(id), CATALOG_DEADLINE_MS, "catalog"),
-      withDeadline(getAtsuMatch(id), PROVIDER_DEADLINE_MS, "atsu match").catch(() => null),
+      withDeadline(getChapterSource(id), PROVIDER_DEADLINE_MS, "chapter lookup").catch(() => null),
     ]);
   } catch (error) {
     if (isNotFoundError(error)) notFound();
@@ -116,86 +108,12 @@ export default async function MangaPage({ params }: MangaPageProps) {
     }
   }
 
-  let atsuMatch: AtsuMatch | null = null;
-  let atsuChapters: AtsuChapter[] = [];
-  if (atsuMatchData) {
-    atsuMatch = atsuMatchData.match;
-    atsuChapters = atsuMatchData.chapters;
-  }
-
-  // Atsu novels (medium: Novel) carry text chapters with pageCount 0 and an
-  // empty pages array — there is nothing the image reader can display.
-  // Treat those as unusable for reading so we don't link into a 404 and so
-  // other providers still get a chance.
-  const isAtsuNovel = (atsuMatch?.manga.medium ?? "")
-    .toLowerCase()
-    .includes("novel");
-  const atsuHasReadablePages = atsuChapters.some(
-    (chapter) => (chapter.pageCount ?? 0) > 0,
-  );
-  const usableAtsu = Boolean(
-    atsuMatch && !(isAtsuNovel && !atsuHasReadablePages),
-  );
-
-  let weebChapters: Chapter[] = [];
-  let katanaChapters: Chapter[] = [];
-  let feed: Awaited<ReturnType<typeof getMdFeed>> | null = null;
-  let aggregate: Awaited<ReturnType<typeof getMdAggregate>> | null = null;
-  if (!usableAtsu) {
-    const [weebResult, katanaResult] = await Promise.all([
-      withDeadline(getWeebLookup(manga), PROVIDER_DEADLINE_MS, "weebcentral").catch(() => null),
-      withDeadline(getKatanaLookup(manga), PROVIDER_DEADLINE_MS, "mangakatana").catch(() => null),
-    ]);
-    weebChapters = weebResult?.chapters.map(toWeebCatalogChapter) ?? [];
-    katanaChapters = katanaResult?.chapters.map(toCatalogChapter) ?? [];
-    if (weebChapters.length === 0 && katanaChapters.length === 0) {
-      try {
-        const mdRef =
-          source === "mangadex"
-            ? ref
-            : await withDeadline(mdRefForManga(manga), PROVIDER_DEADLINE_MS, "mangadex match");
-        if (mdRef) {
-          [feed, aggregate] = await withDeadline(Promise.all([
-            getMdFeed(mdRef),
-            getMdAggregate(mdRef),
-          ]), PROVIDER_DEADLINE_MS, "mangadex feed");
-        } else {
-          feed = null;
-          aggregate = null;
-        }
-      } catch (error) {
-        if (isNotFoundError(error)) notFound();
-        feed = null;
-        aggregate = null;
-      }
-    }
-  }
-
-  const primaryScanlatorId = atsuMatch
-    ? (primaryScanlator(atsuMatch.manga.scanlators, atsuChapters)?.id ?? null)
-    : null;
-  const atsuReadingOrder = atsuMatch
-    ? chaptersOfScanlator(atsuChapters, primaryScanlatorId ?? "")
-    : [];
-  const firstChapter = atsuReadingOrder[0] ?? atsuChapters[0] ?? null;
-  const fallbackChapters = weebChapters.length
-    ? weebChapters
-    : katanaChapters.length
-      ? katanaChapters
-      : (feed?.data ?? []);
-  const readableChapter = fallbackChapters.find(
-    (chapter) => !chapter.externalUrl,
-  );
-  const externalChapter = fallbackChapters.find(
-    (chapter) => chapter.externalUrl,
-  );
-  const fallbackFirstChapter = readableChapter ?? externalChapter ?? null;
-  const readTarget = usableAtsu ? firstChapter : fallbackFirstChapter;
-  const readTargetExternalUrl =
-    !usableAtsu && fallbackFirstChapter?.externalUrl
-      ? fallbackFirstChapter.externalUrl
-      : null;
-
+  const chapters = chapterSource?.chapters ?? [];
+  const scanlators = chapterSource?.scanlators ?? [];
+  const atsuId = chapterSource?.atsuId ?? (source === "atsu" ? ref : null);
+  const primaryScanlatorId = primaryScanlator(scanlators, chapters)?.id ?? null;
+  const readingOrder = chaptersOfScanlator(chapters, primaryScanlatorId ?? "");
+  const firstChapter = readingOrder[0] ?? chapters[0] ?? null;
   const rating = manga.rating ?? 0;
   const match = rating.toFixed(1);
   const ratingBadge = rating > 0
@@ -210,36 +128,20 @@ export default async function MangaPage({ params }: MangaPageProps) {
       manga.authors[0]
     : undefined;
 
-  const volumesByKey = new Map<string | null, Chapter[]>();
-  for (const chapter of fallbackChapters) {
-    const key = chapter.volume ?? null;
-    if (!volumesByKey.has(key)) volumesByKey.set(key, []);
-    volumesByKey.get(key)!.push(chapter);
-  }
-  const volumes = [...volumesByKey.entries()].sort(([a], [b]) =>
-    a === null ? -1 : b === null ? 1 : Number(a) - Number(b),
-  );
-
   const alternateIds = [
     id,
     manga.id,
     manga.links?.al ? `al:${manga.links.al}` : null,
     manga.links?.al ?? null,
-    atsuMatch ? `atsu:${atsuMatch.manga.id}` : null,
-    atsuMatch ? atsuMatch.manga.id : null,
+    atsuId ? `atsu:${atsuId}` : null,
+    atsuId,
     source === "mangadex" ? ref : null,
   ].filter((v): v is string => Boolean(v));
 
   // Whole-manga ETA inputs: chapter ids in reading order + average page
   // count (ignoring unknown/zero counts, falling back to 20).
-  const seriesChapterIds = usableAtsu
-    ? atsuReadingOrder.map((chapter) => chapter.id)
-    : fallbackChapters.map((chapter) => chapter.id);
-  const seriesPageCounts = usableAtsu
-    ? atsuReadingOrder.map((chapter) => chapter.pageCount ?? 0)
-    : fallbackChapters.map((chapter) =>
-        typeof chapter.pages === "number" ? chapter.pages : 0,
-      );
+  const seriesChapterIds = readingOrder.map((chapter) => chapter.id);
+  const seriesPageCounts = readingOrder.map((chapter) => chapter.pageCount ?? 0);
   const knownCounts = seriesPageCounts.filter(
     (count) => Number.isFinite(count) && count > 0,
   );
@@ -252,44 +154,16 @@ export default async function MangaPage({ params }: MangaPageProps) {
 
   /* ---- Shared sub-components ---- */
 
-  const readCta = readTarget ? (
-    readTargetExternalUrl ? (
-      <a
-        href={readTargetExternalUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className={ctaPrimary}
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden>
-          <path d="M15 3h6v6" />
-          <path d="M10 14 21 3" />
-          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-        </svg>
-        Read on External
-      </a>
-    ) : usableAtsu && atsuMatch ? (
+  const readCta = chapterSource && firstChapter ? (
       <ReadNowButton
         mangaId={manga.id}
         alternateIds={alternateIds}
         mangaTitle={manga.title}
-        scanlators={atsuMatch.manga.scanlators}
-        chapters={atsuChapters}
+        scanlators={scanlators}
+        chapters={chapters}
         defaultScanlatorId={primaryScanlatorId}
       />
-    ) : (
-      <Link
-        href={`/read/${id}/${readTarget.id}${"scanlationMangaId" in readTarget ? (readTarget.number != null ? `?chapter=${readTarget.number}` : "") : chapterNumberQuery(readTarget)}`}
-        className={ctaPrimary}
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden>
-          <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2zM22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
-        </svg>
-        Read Now
-      </Link>
-    )
-  ) : (
-    <PlayButton manga={manga} variant="read" />
-  );
+  ) : null;
 
   const genreChips = manga.genres.length > 0 && (
     <div className="flex flex-wrap gap-1.5">
@@ -413,8 +287,9 @@ export default async function MangaPage({ params }: MangaPageProps) {
       {/* ===== Banner ===== */}
       <div className="relative h-[34dvh] min-h-[260px] w-full overflow-hidden md:h-[46dvh] md:min-h-[320px]">
         {headerImage ? (
-          <Image
+          <MangaImage
             src={headerImage}
+            fallback={manga.coverUrl}
             alt=""
             priority
             fill
@@ -434,7 +309,7 @@ export default async function MangaPage({ params }: MangaPageProps) {
           {/* Cover art — viewport-relative sizing like hero, centered with cinematic shadow */}
           <div data-cover-slot className="relative shrink-0 overflow-hidden rounded-[14px] bg-zinc-900 shadow-[0_24px_64px_rgba(0,0,0,0.65),0_8px_24px_rgba(0,0,0,0.5)] ring-1 ring-white/10">
             {manga.coverUrl ? (
-              <Image
+              <MangaImage
                 src={manga.coverUrl}
                 alt={manga.title}
                 width={360}
@@ -602,9 +477,9 @@ export default async function MangaPage({ params }: MangaPageProps) {
         <div className="flex items-start gap-10">
           {/* Cover art */}
           <div className="relative w-56 shrink-0">
-            <div data-cover-slot className="aspect-[2/3] overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 shadow-2xl shadow-zinc-950/70 ring-1 ring-white/10">
+            <div data-cover-slot className="relative aspect-[2/3] overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 shadow-2xl shadow-zinc-950/70 ring-1 ring-white/10">
               {manga.coverUrl ? (
-                <Image
+                <MangaImage
                   src={manga.coverUrl}
                   alt={manga.title}
                   fill
@@ -671,7 +546,7 @@ export default async function MangaPage({ params }: MangaPageProps) {
         <section className="mt-12" aria-label="Chapters">
           <div className="mb-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h2 className="text-xl font-bold tracking-tight text-white">
-              {usableAtsu ? "Read on Hana" : "Chapters"}
+              {chapterSource ? "Read on Hana" : "Chapters"}
             </h2>
             {seriesChapterIds.length > 0 && (
               <SeriesEta
@@ -681,86 +556,34 @@ export default async function MangaPage({ params }: MangaPageProps) {
                 alternateIds={alternateIds}
               />
             )}
-            {usableAtsu && atsuMatch ? (
+            {chapterSource ? (
               <span className="text-sm text-zinc-500">
-                {atsuReadingOrder.length.toLocaleString()} chapters in English
-                {atsuMatch.matchedByLink ? " · matched to your title" : ""}
-              </span>
-            ) : isAtsuNovel && atsuMatch ? (
-              <span className="text-sm text-zinc-500">
-                Text novel — image reading not supported yet
-              </span>
-            ) : weebChapters.length ? (
-              <span className="text-sm text-zinc-500">
-                {weebChapters.length.toLocaleString()} chapters
-              </span>
-            ) : katanaChapters.length ? (
-              <span className="text-sm text-zinc-500">
-                {katanaChapters.length.toLocaleString()} chapters
-              </span>
-            ) : feed?.total ? (
-              <span className="text-sm text-zinc-500">
-                {feed.total.toLocaleString()} translated chapters across{" "}
-                {aggregate?.volumes.length ?? 0}{" "}
-                {(aggregate?.volumes.length ?? 0) === 1 ? "volume" : "volumes"}
+                {readingOrder.length.toLocaleString()} chapters in English
+                {" \u00b7 "}{chapterSource.source === "atsu" ? "Atsu" : "WeebCentral"}
               </span>
             ) : null}
+            {atsuId && (
+              <a className="text-sm text-red-400 hover:underline" target="_blank" rel="noreferrer"
+                href={`https://atsu.moe/manga/${encodeURIComponent(atsuId)}`}>Open on Atsu &nearr;</a>
+            )}
+            <a className="text-sm text-red-400 hover:underline" target="_blank" rel="noreferrer"
+              href={`/api/mangakakalot?id=${encodeURIComponent(manga.id)}`}>Open on MangaKakalot &nearr;</a>
           </div>
 
-          {usableAtsu && atsuMatch ? (
+          {chapterSource ? (
             <AtsuChapterList
               mangaId={manga.id}
               mangaTitle={manga.title}
               coverUrl={manga.coverUrl}
               alternateIds={alternateIds}
-              scanlators={atsuMatch.manga.scanlators}
-              chapters={atsuChapters}
+              scanlators={scanlators}
+              chapters={chapters}
               defaultScanlatorId={primaryScanlatorId}
             />
-          ) : isAtsuNovel && atsuMatch ? (
-            <>
-              <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 px-6 py-8 text-center">
-                <p className="text-sm text-zinc-300">
-                  This is a text novel on Atsumaru — Hana only supports image
-                  chapters right now, so there&apos;s nothing to read here yet.
-                </p>
-              </div>
-              {fallbackChapters.length > 0 && (
-                <div className="mt-6">
-                  <MangaChapterList
-                    mangaId={manga.id}
-                    mangaTitle={manga.title}
-                    coverUrl={manga.coverUrl}
-                    alternateIds={alternateIds}
-                    volumes={volumes.map(([volume, chapters]) => ({
-                      volume,
-                      chapters,
-                    }))}
-                  />
-                </div>
-              )}
-              {fallbackChapters.length === 0 && (
-                <div className="mt-4 rounded-2xl border border-zinc-800 bg-zinc-900/60 px-6 py-8 text-center">
-                  <p className="text-sm text-zinc-400">
-                    No English image chapters available yet.
-                  </p>
-                </div>
-              )}
-            </>
-          ) : fallbackChapters.length === 0 ? (
-            <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 px-6 py-12 text-center">
-              <p className="text-sm text-zinc-400">
-                No English chapters available yet.
-              </p>
-            </div>
           ) : (
-            <MangaChapterList
-              mangaId={manga.id}
-              mangaTitle={manga.title}
-              coverUrl={manga.coverUrl}
-              alternateIds={alternateIds}
-              volumes={volumes.map(([volume, chapters]) => ({ volume, chapters }))}
-            />
+            <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 px-6 py-12 text-center text-sm text-zinc-400">
+              Chapters are currently unavailable.
+            </div>
           )}
         </section>
       </div>

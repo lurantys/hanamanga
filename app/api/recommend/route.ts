@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { stableCache } from "@/lib/stable-cache";
 import { fetchAniListList } from "@/lib/anilist";
-import { fetchMangaList, getTagId, toCardManga, type Manga } from "@/lib/mangadex";
+import { toCardManga, type Manga } from "@/lib/mangadex";
 
 export const dynamic = "force-dynamic";
 
@@ -29,19 +29,7 @@ async function loadPools(tags: string[], offsetBase: number): Promise<Manga[][]>
     try {
       pools.push(await aniListPool(tag, offset));
     } catch {
-      // Keep fallback results outside the persistent cache so the next
-      // request retries AniList as soon as its rate limit allows.
-      try {
-        const tagId = tag && await getTagId(tag);
-        const result = await fetchMangaList({
-          limit: POOL_FETCH_LIMIT, offset,
-          order: { followedCount: "desc" },
-          includedTags: tagId ? [tagId] : undefined,
-        });
-        if (result.data.length) pools.push(result.data);
-      } catch {
-        // Keep any other available pools.
-      }
+      // Continue with other AniList pools.
     }
   }
   return pools;
@@ -142,18 +130,9 @@ export async function GET(request: Request) {
       });
       candidates = result.data;
     } catch {
-      try {
-        const result = await fetchMangaList({
-          limit: Math.min(limit + exclude.size + 12, 100),
-          order: { followedCount: "desc" },
-        });
-        candidates = result.data;
-      } catch {
-        return NextResponse.json(
-          { data: [], error: "unavailable" },
-          { status: 502 },
-        );
-      }
+      return NextResponse.json({ data: [], error: "unavailable" }, {
+        status: 502, headers: { "Cache-Control": "no-store" },
+      });
     }
   }
 

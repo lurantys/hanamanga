@@ -1,4 +1,4 @@
-import Image from "next/image";
+import MangaImage from "@/components/MangaImage";
 import { HERO_FALLBACK_GRADIENT } from "@/lib/ui";
 
 type HeroArtworkProps = {
@@ -46,8 +46,9 @@ export function HeroArtwork({ bannerSrc, coverSrc }: HeroArtworkProps) {
     return (
       <div aria-hidden className="hero-artwork">
         <div className="hero-artwork-track">
-          <Image
+          <MangaImage
             src={bannerSrc}
+            fallback={coverSrc}
             alt=""
             priority
             width={1900}
@@ -56,8 +57,9 @@ export function HeroArtwork({ bannerSrc, coverSrc }: HeroArtworkProps) {
             referrerPolicy="no-referrer"
             className="hero-artwork-sharp"
           />
-          <Image
+          <MangaImage
             src={bannerSrc}
+            fallback={coverSrc}
             alt=""
             width={1900}
             height={400}
@@ -73,7 +75,7 @@ export function HeroArtwork({ bannerSrc, coverSrc }: HeroArtworkProps) {
   if (coverSrc) {
     return (
       <>
-        <Image
+        <MangaImage
           src={coverSrc}
           alt=""
           priority

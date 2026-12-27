@@ -1,10 +1,11 @@
 "use client";
 
+import MangaImage from "@/components/MangaImage";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { statusLabel, type Manga } from "@/lib/mangadex";
-import { coverDisplayUrl } from "@/lib/cover-proxy";
+import { aniListArtwork } from "@/lib/manga-art";
 
 type SearchLiveResultsProps = {
   query: string;
@@ -181,7 +182,7 @@ export function SearchLiveResults({ query, onPick }: SearchLiveResultsProps) {
       <div className="max-h-[55vh] space-y-0.5 overflow-y-auto pr-1">
         {data.map((manga) => {
           const rating = manga.rating ?? 0;
-          const coverSrc = coverDisplayUrl(manga.coverUrl);
+          const coverSrc = aniListArtwork(manga.coverUrl);
           return (
             <Link
               key={manga.id}
@@ -193,7 +194,7 @@ export function SearchLiveResults({ query, onPick }: SearchLiveResultsProps) {
             >
               <div className="relative aspect-[2/3] h-14 w-auto shrink-0 overflow-hidden rounded-md bg-zinc-800">
                 {coverSrc ? (
-                  <Image
+                  <MangaImage
                     src={coverSrc}
                     alt=""
                     fill

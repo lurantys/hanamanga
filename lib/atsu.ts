@@ -131,6 +131,10 @@ class AtsuDisabledError extends Error {
   }
 }
 
+// A denied API request affects every title. Keep cached successes usable and
+// let the next request retry after a short pause.
+let blockedUntil = 0;
+
 async function atsuFetch<T>(path: string, params: AtsuParams = {}): Promise<T> {
   if (!ATSU_ENABLED) throw new AtsuDisabledError();
   const url = atsuUrl(path, params);
@@ -138,12 +142,18 @@ async function atsuFetch<T>(path: string, params: AtsuParams = {}): Promise<T> {
   if (cached && cached.expires > Date.now()) {
     return cached.promise as Promise<T>;
   }
+  if (Date.now() < blockedUntil) throw new Error("Atsumaru temporarily unavailable");
   const promise = (async () => {
     const res = await atsuUpstreamFetch(url, {
       headers: ATSU_API_HEADERS,
       signal: AbortSignal.timeout(8_000),
     });
     if (!res.ok) {
+      if (res.status === 403 || res.status === 429) {
+        blockedUntil = Date.now() + 60_000;
+        console.warn(`[atsu] HTTP ${res.status} on ${path}, pausing API calls for 60s`);
+      }
+      await res.body?.cancel();
       throw new Error(`Atsumaru request failed: ${res.status} ${res.statusText}`);
     }
     return (await res.json()) as T;
@@ -317,7 +327,7 @@ export function atsuPosterUrl(poster: string | null): string | null {
     }
     return poster;
   }
-  const cdnPath = poster.startsWith("/") ? poster : `/static/${poster}`;
+  const cdnPath = "/" + poster.replace(/^\/?(?:static\/)?/, "static/");
   return atsuProxiedUrl(cdnPath);
 }
 
@@ -472,6 +482,7 @@ export async function findAtsuManga(opts: {
     }),
   );
 
+  if (resolved.every((entry) => !entry)) throw new Error("Atsumaru title lookups failed");
   for (const entry of resolved) {
     if (!entry) continue;
     const { candidate, manga } = entry;

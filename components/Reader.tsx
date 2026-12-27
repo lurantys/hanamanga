@@ -10,6 +10,7 @@ import {
   useState,
   useSyncExternalStore,
   type CSSProperties,
+  type ReactNode,
   type MouseEvent as ReactMouseEvent,
   type TouchEvent as ReactTouchEvent,
 } from "react";
@@ -224,7 +225,6 @@ function SectionLabel({ children }: { children: string }) {
   );
 }
 
-const ATSU_BROKEN_KEY = "hana:atsu-images-broken";
 const noopSubscribe = () => () => {};
 /** Webtoon page downloads allowed at once (the first two ship in the HTML). */
 const WEBTOON_IN_FLIGHT = 3;
@@ -235,9 +235,9 @@ const WEBTOON_IN_FLIGHT = 3;
 const FULL_PREFETCH = { kind: "full" } as unknown as Parameters<
   ReturnType<typeof useRouter>["prefetch"]
 >[1];
-const ATSU_BROKEN_TTL_MS = 10 * 60 * 1000;
 
 function ReaderImage({
+  recovery,
   src,
   alt,
   className,
@@ -247,7 +247,6 @@ function ReaderImage({
   priority = "auto",
   deferred = false,
   placeholderClassName = "min-h-[50vh]",
-  onFail,
   onSettled,
 }: {
   src: string;
@@ -261,8 +260,7 @@ function ReaderImage({
   /** Hold the request until the reader reaches this page (ordered loading). */
   deferred?: boolean;
   placeholderClassName?: string;
-  /** Called once a page has failed after its automatic retry. */
-  onFail?: () => void;
+  recovery: ReactNode;
   /** Called when the page finished loading or failed (frees a queue slot). */
   onSettled?: () => void;
 }) {
@@ -272,12 +270,10 @@ function ReaderImage({
   const [loaded, setLoaded] = useState(preDecoded);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const onFailRef = useRef(onFail);
   const onSettledRef = useRef(onSettled);
   useEffect(() => {
-    onFailRef.current = onFail;
     onSettledRef.current = onSettled;
-  }, [onFail, onSettled]);
+  }, [onSettled]);
 
   const retry = () => {
     setAttempt((value) => value + 1);
@@ -298,7 +294,6 @@ function ReaderImage({
     }
     setFailed(true);
     onSettledRef.current?.();
-    onFailRef.current?.();
   }, [attempt]);
 
   const handleLoad = useCallback(() => {
@@ -341,6 +336,7 @@ function ReaderImage({
           >
             Retry
           </button>
+          {recovery}
         </div>
       ) : (
         /* eslint-disable-next-line @next/next/no-img-element */
@@ -354,7 +350,6 @@ function ReaderImage({
           // Only a pre-decoded page may paint synchronously: sync decoding of
           // freshly downloaded pages blocks frames while scrolling.
           decoding={preDecoded ? "sync" : "async"}
-          // Atsu pages use the same-origin proxy; others load directly.
           referrerPolicy="no-referrer"
           onLoad={handleLoad}
           onError={handleError}
@@ -368,6 +363,8 @@ function ReaderImage({
 }
 
 export function Reader({
+  source,
+  atsuHref,
   mangaId,
   mangaTitle,
   mangaCoverUrl,
@@ -379,37 +376,20 @@ export function Reader({
   pages,
   prevHref,
   nextHref,
-  source,
-  triedAlternate = false,
-}: ReaderProps & { triedAlternate?: boolean }) {
+}: ReaderProps) {
   const router = useRouter();
-
-  // Atsu pages depend on an image proxy. If it fails in this browser, reload
-  // the chapter from the next provider once instead of leaving dead pages.
-  const switchedSourceRef = useRef(false);
-  const switchToAlternate = useCallback(() => {
-    if (source !== "atsu" || triedAlternate || switchedSourceRef.current) return false;
-    switchedSourceRef.current = true;
-    const url = new URL(window.location.href);
-    url.searchParams.set("alt", "1");
-    router.replace(`${url.pathname}${url.search}`, { scroll: false });
-    return true;
-  }, [router, source, triedAlternate]);
-  const handlePageFail = useCallback(() => {
-    if (!switchToAlternate()) return;
-    try {
-      sessionStorage.setItem(ATSU_BROKEN_KEY, String(Date.now()));
-    } catch {}
-  }, [switchToAlternate]);
-
-  // Skip the failed-image round trip on later chapters this session.
-  useEffect(() => {
-    if (source !== "atsu" || triedAlternate) return;
-    try {
-      const brokenAt = Number(sessionStorage.getItem(ATSU_BROKEN_KEY));
-      if (brokenAt && Date.now() - brokenAt < ATSU_BROKEN_TTL_MS) switchToAlternate();
-    } catch {}
-  }, [source, triedAlternate, switchToAlternate]);
+  const recovery = useMemo(() => (
+    <div className="flex flex-wrap justify-center gap-3 text-sm text-red-400" onClick={(event) => event.stopPropagation()}>
+      {source === "atsu" && chapterNumber != null && (
+        <Link href={`/read/${mangaId}/${currentChapterId}?chapter=${chapterNumber}&source=weebcentral`} prefetch={false}>
+          Try WeebCentral
+        </Link>
+      )}
+      {atsuHref && <a href={atsuHref} target="_blank" rel="noreferrer">Open on Atsu</a>}
+      <a href={`/api/mangakakalot?id=${encodeURIComponent(mangaId)}` + (chapterNumber != null ? `&chapter=${chapterNumber}` : "")}
+        target="_blank" rel="noreferrer">Open on MangaKakalot</a>
+    </div>
+  ), [atsuHref, source, mangaId, currentChapterId, chapterNumber]);
   const settings = useSyncExternalStore(
     subscribeReaderSettings,
     getReaderSettings,
@@ -947,6 +927,7 @@ export function Reader({
     mangaId,
     currentChapterId,
     chapterLabel,
+    chapterNumber,
     mangaTitle,
     mangaCoverUrl,
     chapters,
@@ -1095,7 +1076,7 @@ export function Reader({
           // Known width/height already reserve each page's exact box.
         >
           <ReaderImage
-            onFail={handlePageFail}
+            recovery={recovery}
             src={page.image}
             alt={`${chapterPrefix ? `${chapterPrefix} · ` : ""}Page ${index + 1}`}
             width={page.width ?? undefined}
@@ -1108,7 +1089,7 @@ export function Reader({
           />
         </div>
       )),
-    [pages, chapterPrefix, handlePageFail, requestedPages, onPageSettled],
+    [pages, chapterPrefix, requestedPages, onPageSettled, recovery],
   );
 
   const nextIndex = chapters.findIndex((chapter) => chapter.id === currentChapterId) + 1;
@@ -1409,7 +1390,7 @@ export function Reader({
     if (!nextChapterId || !nearChapterEnd) return;
     const controller = new AbortController();
     fetch(
-      `/api/preload-chapter?mangaId=${encodeURIComponent(mangaId)}&chapterId=${encodeURIComponent(nextChapterId)}&${nextHref?.split("?")[1] ?? ""}${triedAlternate ? "&alt=1" : ""}`,
+      `/api/preload-chapter?mangaId=${encodeURIComponent(mangaId)}&chapterId=${encodeURIComponent(nextChapterId)}&${nextHref?.split("?")[1] ?? ""}`,
       { signal: controller.signal },
     )
       .then((res) => (res.ok ? res.json() : null))
@@ -1428,7 +1409,7 @@ export function Reader({
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [mangaId, nextChapterId, nextHref, nearChapterEnd, triedAlternate, router]);
+  }, [mangaId, nextChapterId, nextHref, nearChapterEnd, router]);
 
   const pageFit = isMobile ? "width" : settings.fit;
 
@@ -1843,7 +1824,7 @@ export function Reader({
                 >
                   {settings.direction === "rtl" && pages[pagedIndex + 1] && (
                     <ReaderImage
-                      onFail={handlePageFail}
+                      recovery={recovery}
                       key={`${pages[pagedIndex + 1]?.id}-right`}
                       src={pages[pagedIndex + 1]?.image ?? ""}
                       alt={`${chapterPrefix ? `${chapterPrefix} · ` : ""}Page ${pagedIndex + 2}`}
@@ -1855,7 +1836,7 @@ export function Reader({
                     />
                   )}
                   <ReaderImage
-                    onFail={handlePageFail}
+                    recovery={recovery}
                     key={`${pages[pagedIndex]?.id}-left`}
                     src={pages[pagedIndex]?.image ?? ""}
                     alt={`${chapterPrefix ? `${chapterPrefix} · ` : ""}Page ${pagedIndex + 1}`}
@@ -1867,7 +1848,7 @@ export function Reader({
                   />
                   {settings.direction === "ltr" && pages[pagedIndex + 1] && (
                     <ReaderImage
-                      onFail={handlePageFail}
+                      recovery={recovery}
                       key={`${pages[pagedIndex + 1]?.id}-left`}
                       src={pages[pagedIndex + 1]?.image ?? ""}
                       alt={`${chapterPrefix ? `${chapterPrefix} · ` : ""}Page ${pagedIndex + 2}`}
@@ -1893,7 +1874,7 @@ export function Reader({
                   }}
                 >
                   <ReaderImage
-                    onFail={handlePageFail}
+                    recovery={recovery}
                     key={pages[pagedIndex]?.id}
                     src={pages[pagedIndex]?.image ?? ""}
                     alt={`${chapterPrefix ? `${chapterPrefix} · ` : ""}Page ${pagedIndex + 1}`}

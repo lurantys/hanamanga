@@ -66,7 +66,7 @@ export function ContinueRow() {
       {visibleEntries.map((entry) => {
         const manga = mangaById[entry.mangaId];
         const title = manga?.title ?? entry.mangaTitle;
-        const coverUrl = entry.coverUrl ?? manga?.coverUrl;
+        const coverUrl = manga?.coverUrl ?? entry.coverUrl;
         const pct = Math.round(
           (entry.mangaFraction ?? entry.scrollFraction) * 100,
         );

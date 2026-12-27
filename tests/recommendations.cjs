@@ -37,7 +37,8 @@ function load(file, mocks = {}) {
   const url = 'https://example.org/api/recommend?tags=Action:1';
   const fallback = await GET(new Request(url));
   assert.match(fallback.headers.get('cache-control'), /no-store/);
-  assert.deepEqual((await fallback.json()).data, [md]);
+  assert.equal(fallback.status, 502);
+  assert.deepEqual((await fallback.json()).data, []);
   assert.equal(pools.size, 0);
   available = true;
   assert.deepEqual((await (await GET(new Request(url))).json()).data, [al]);

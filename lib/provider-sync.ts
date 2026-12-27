@@ -906,7 +906,7 @@ async function repairLibraryBlobs(
     if (source !== "mangadex") continue;
     let canonical: Manga;
     try {
-      canonical = await fetchCatalogManga(row.manga_id, { withStats: false });
+      canonical = await fetchCatalogManga(row.manga_id);
     } catch {
       continue;
     }

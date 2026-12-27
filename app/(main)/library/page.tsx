@@ -5,6 +5,9 @@ import { Segments } from "@/components/Segments";
 import { changeCollection } from "@/components/collectionMotion";
 
 import Image from "next/image";
+import MangaImage from "@/components/MangaImage";
+import { fetchJsonCached } from "@/lib/api-fetch";
+import type { Manga } from "@/lib/mangadex";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
@@ -27,7 +30,7 @@ import {
   type ProgressEntry,
   progressReadHref,
 } from "@/lib/progress";
-import { coverDisplayUrl } from "@/lib/cover-proxy";
+import { aniListArtwork } from "@/lib/manga-art";
 import { dropdownItem, dropdownItemDefault, popoverSurface, focusRing } from "@/lib/ui";
 import { StarRating } from "@/components/StarRating";
 import { ratingTextClass, ratingTier } from "@/lib/rating";
@@ -57,13 +60,6 @@ const EMPTY_CONTINUE_SNAPSHOT: ProgressEntry[] = [];
 
 function getContinueServerSnapshot(): ProgressEntry[] {
   return EMPTY_CONTINUE_SNAPSHOT;
-}
-
-function thumbUrl(coverUrl?: string | null): string | null {
-  const healed = coverDisplayUrl(coverUrl);
-  if (!healed) return null;
-  // Legacy stored 512px upstream thumbnails -> 256px for the grid.
-  return healed.replace(/\.512\.jpg$/, ".256.jpg");
 }
 
 type SortKey = "added" | "updated" | "title" | "rating" | "released";
@@ -307,7 +303,7 @@ function GridCard({
       >
         <div className="manga-card-surface relative aspect-[2/3] overflow-hidden rounded-md bg-zinc-800">
           {coverUrl ? (
-            <Image
+            <MangaImage
               src={coverUrl}
               alt=""
               fill
@@ -425,7 +421,7 @@ function ListCard({
       >
         <div className="relative h-[74px] w-[50px] overflow-hidden rounded-md bg-zinc-800">
           {coverUrl ? (
-            <Image src={coverUrl} alt="" fill sizes="50px" referrerPolicy="no-referrer" className="object-cover" />
+            <MangaImage src={coverUrl} alt="" fill sizes="50px" referrerPolicy="no-referrer" className="object-cover" />
           ) : (
             <span className="flex h-full w-full items-center justify-center p-1 text-center text-[10px] text-zinc-500">
               {title}
@@ -502,6 +498,35 @@ export default function LibraryPage() {
     () => getContinueList(100),
     getContinueServerSnapshot,
   );
+  // Refresh pre-AniList saves without rewriting library or progress identifiers.
+  const [refreshed, setRefreshed] = useState<Record<string, Manga>>({});
+  const legacyIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const { manga } of Object.values(library)) {
+      if (!aniListArtwork(manga.coverUrl)) ids.add(manga.id);
+    }
+    for (const entry of continueList) {
+      if (!aniListArtwork(entry.coverUrl)) ids.add(entry.mangaId);
+    }
+    return [...ids];
+  }, [library, continueList]);
+  useEffect(() => {
+    let active = true;
+    async function refresh() {
+      for (let i = 0; active && i < legacyIds.length; i += 50) {
+        const ids = legacyIds.slice(i, i + 50).join(",");
+        const result = await fetchJsonCached<{ data: Manga[] }>(
+          "/api/manga?ids=" + encodeURIComponent(ids),
+        ).catch(() => null);
+        if (active && result?.data) {
+          const batch = Object.fromEntries(result.data.map((m) => [m.id, m]));
+          setRefreshed((prev) => ({ ...prev, ...batch }));
+        }
+      }
+    }
+    void refresh();
+    return () => { active = false; };
+  }, [legacyIds]);
   const entries = useMemo(
     () => Object.values(library).sort((a, b) => b.addedAt - a.addedAt),
     [library],
@@ -523,8 +548,10 @@ export default function LibraryPage() {
     [continueList, library, finished],
   );
   const allEntries = useMemo(
-    () => [...entries, ...extraFinished],
-    [entries, extraFinished],
+    () => [...entries, ...extraFinished].map((entry) => ({
+      ...entry, manga: refreshed[entry.manga.id] ?? entry.manga,
+    })),
+    [entries, extraFinished, refreshed],
   );
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("added");
@@ -846,7 +873,7 @@ export default function LibraryPage() {
                 <GridCard
                   key={manga.id}
                    title={manga.title}
-                   coverUrl={thumbUrl(manga.coverUrl)}
+                   coverUrl={aniListArtwork(manga.coverUrl)}
                    href={`/manga/${manga.id}`}
                    readHref={
                      mangaProgress?.chapterId
@@ -888,8 +915,8 @@ export default function LibraryPage() {
                 return (
                   <GridCard
                     key={`continue-${entry.mangaId}`}
-                    title={entry.mangaTitle}
-                    coverUrl={thumbUrl(entry.coverUrl)}
+                    title={refreshed[entry.mangaId]?.title ?? entry.mangaTitle}
+                    coverUrl={aniListArtwork(refreshed[entry.mangaId]?.coverUrl ?? entry.coverUrl)}
                     href={`/manga/${entry.mangaId}`}
                     readHref={progressReadHref(entry.mangaId, entry)}
                     ariaLabel={`${entry.mangaTitle} — continue from ${entry.chapterLabel}, ${pct}% read`}
@@ -929,7 +956,7 @@ export default function LibraryPage() {
                 <ListCard
                   key={manga.id}
                   title={manga.title}
-                  coverUrl={thumbUrl(manga.coverUrl)}
+                  coverUrl={aniListArtwork(manga.coverUrl)}
                   href={
                     isRead || !mangaProgress
                       ? `/manga/${manga.id}`
@@ -969,8 +996,8 @@ export default function LibraryPage() {
                 return (
                   <ListCard
                     key={`continue-${entry.mangaId}`}
-                    title={entry.mangaTitle}
-                    coverUrl={thumbUrl(entry.coverUrl)}
+                    title={refreshed[entry.mangaId]?.title ?? entry.mangaTitle}
+                    coverUrl={aniListArtwork(refreshed[entry.mangaId]?.coverUrl ?? entry.coverUrl)}
                     href={progressReadHref(entry.mangaId, entry)}
                     ariaLabel={`${entry.mangaTitle} — continue from ${entry.chapterLabel}, ${pct}% read`}
                     progressPct={pct}

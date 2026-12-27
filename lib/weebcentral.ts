@@ -131,7 +131,7 @@ async function findWeebManga(titles: string[]): Promise<WeebManga | null> {
 
 function weebChapterNumber(label: string): number | null {
   const match = label.match(
-    /(?:chapter|ch\.|ep|episode)\s*([0-9]+(?:\.[0-9]+)?)/i,
+    /(?:chapter|ch\.|ep|episode|^day)\s*([0-9]+(?:\.[0-9]+)?)/i,
   );
   if (!match) return null;
   const parsed = Number(match[1]);
@@ -186,7 +186,7 @@ async function fetchWeebChapters(
       publishedAt: time ? time[1] : null,
     });
   }
-  return chapters.sort(
+  return chapters.reverse().sort(
     (a, b) =>
       (a.number ?? Number.MAX_SAFE_INTEGER) -
       (b.number ?? Number.MAX_SAFE_INTEGER),

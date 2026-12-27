@@ -1,24 +1,20 @@
 import { NextResponse } from "next/server";
-import { stableCache } from "@/lib/stable-cache";
-import { fetchFeed } from "@/lib/mangadex";
-import { mdRefForCatalogId } from "@/lib/read";
+import { getChapterSource } from "@/lib/read";
 
 export const dynamic = "force-dynamic";
 
-const cachedRefForCatalogId = stableCache(
-  async (mangaId: string) => mdRefForCatalogId(mangaId),
-  ["api-feed-ref"],
-  { revalidate: 3600 },
-);
-
-const cachedFeedFor = stableCache(
-  async (ref: string, limit: number) => {
-    const { data } = await fetchFeed(ref, limit, { publishAt: "desc" });
-    return data;
-  },
-  ["api-feed"],
-  { revalidate: 300 },
-);
+async function latest(id: string, limit: number) {
+  const match = await getChapterSource(id);
+  return (match?.chapters ?? [])
+    .filter((chapter) => chapter.createdAt > 0 && Number.isFinite(chapter.createdAt))
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, limit)
+    .map(({ id, number, createdAt }) => ({
+      id,
+      chapter: number == null ? null : String(number),
+      publishedAt: new Date(createdAt < 1e12 ? createdAt * 1000 : createdAt).toISOString(),
+    }));
+}
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -26,7 +22,7 @@ export async function GET(request: Request) {
     .split(",")
     .map((id) => id.trim())
     .filter(Boolean);
-  const limit = Math.min(Number(searchParams.get("limit")) || 3, 5);
+  const limit = Math.max(1, Math.min(Number(searchParams.get("limit")) || 3, 5));
 
   if (mangaIds.length > 30 || mangaIds.some((id) => id.length > 200)) {
     return NextResponse.json({ data: [], error: "too many ids" }, { status: 400 });
@@ -37,9 +33,7 @@ export async function GET(request: Request) {
       const map: Record<string, unknown[]> = {};
       await Promise.all(
         mangaIds.map(async (mangaId) => {
-          const ref = await cachedRefForCatalogId(mangaId);
-          if (!ref) return;
-          map[mangaId] = await cachedFeedFor(ref, limit);
+          map[mangaId] = await latest(mangaId, limit).catch(() => []);
         }),
       );
       return NextResponse.json(
@@ -54,9 +48,7 @@ export async function GET(request: Request) {
 
     const mangaId = searchParams.get("mangaId");
     if (!mangaId) return NextResponse.json({ data: [] });
-    const ref = await cachedRefForCatalogId(mangaId);
-    if (!ref) return NextResponse.json({ data: [] });
-    const data = await cachedFeedFor(ref, limit);
+    const data = await latest(mangaId, limit);
     return NextResponse.json(
       { data },
       {

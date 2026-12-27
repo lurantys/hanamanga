@@ -3,12 +3,12 @@
 import { changeSaved } from "@/components/collectionMotion";
 
 import { useState, useSyncExternalStore, type ReactNode } from "react";
-import Image from "next/image";
+import MangaImage from "@/components/MangaImage";
 import Link from "next/link";
 import { StarRating } from "./StarRating";
 import { focusRing } from "@/lib/ui";
 import { statusLabel, type Manga } from "@/lib/mangadex";
-import { coverDisplayUrl } from "@/lib/cover-proxy";
+import { aniListArtwork } from "@/lib/manga-art";
 import { ratingTextClass, ratingTier } from "@/lib/rating";
 import { isInLibrary, subscribeLibrary, toggleLibrary } from "@/lib/library";
 import { getProgress, progressReadHref, subscribeProgress } from "@/lib/progress";
@@ -61,11 +61,7 @@ export function MangaCard({
   const progressPercent = progress
     ? Math.round((progress.mangaFraction ?? progress.scrollFraction) * 100)
     : null;
-  // Resolve to the direct upstream cover (heals legacy `/api/cover?...`
-  // URLs back to uploads.mangadex.org). Rendered with
-  // referrerPolicy="no-referrer" below so MangaDex hotlink protection
-  // serves the real cover.
-  const coverSrc = coverDisplayUrl(manga.coverUrl);
+  const coverSrc = aniListArtwork(manga.coverUrl);
   const loaded = loadedSrc === coverSrc;
 
   const label =
@@ -91,7 +87,7 @@ export function MangaCard({
                   aria-hidden
                 />
               )}
-              <Image
+              <MangaImage
                 src={coverSrc}
                 alt={manga.title}
                 fill

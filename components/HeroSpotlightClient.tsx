@@ -1,5 +1,6 @@
 "use client";
 
+import MangaImage from "@/components/MangaImage";
 import Image from "next/image";
 import Link from "next/link";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -14,7 +15,7 @@ import {
 } from "@/lib/progress";
 import { getLibraryList, subscribeLibrary } from "@/lib/library";
 import { statusLabel, truncate, type Manga } from "@/lib/mangadex";
-import { coverDisplayUrl } from "@/lib/cover-proxy";
+import { aniListArtwork } from "@/lib/manga-art";
 import { ratingBadgeClass, ratingTier } from "@/lib/rating";
 import { ctaPrimary, ctaSecondary, focusRing } from "@/lib/ui";
 import { useAuth } from "@/lib/auth";
@@ -76,8 +77,8 @@ export function HeroSpotlightClient({ initial }: HeroSpotlightClientProps) {
   const isContinue = hero?.isContinue ?? false;
   const chapterId = hero?.chapterId;
   const chapterLabel = hero?.chapterLabel;
-  const bannerSrc = displayHero.bannerUrl ?? null;
-  const coverSrc = coverDisplayUrl(displayHero.coverUrl);
+  const bannerSrc = aniListArtwork(displayHero.bannerUrl);
+  const coverSrc = aniListArtwork(displayHero.coverUrl);
 
   useLayoutEffect(() => {
     if (!dataReady) return;
@@ -225,7 +226,7 @@ export function HeroSpotlightClient({ initial }: HeroSpotlightClientProps) {
       if (current && (
         current.manga.id !== mangaId ||
         current.isContinue !== isContinue ||
-        current.manga.bannerUrl
+        aniListArtwork(current.manga.bannerUrl)
       )) return;
 
       if (manga?.id === mangaId) {
@@ -315,7 +316,7 @@ export function HeroSpotlightClient({ initial }: HeroSpotlightClientProps) {
             className={`group relative shrink-0 overflow-hidden rounded-[14px] bg-zinc-900 shadow-[0_24px_64px_rgba(0,0,0,0.65),0_8px_24px_rgba(0,0,0,0.5)] ring-1 ring-white/10 transition duration-300 hover:ring-white/20 md:rounded-[16px] ${focusRing}`}
           >
             {coverSrc ? (
-              <Image
+              <MangaImage
                 src={coverSrc}
                 alt=""
                 priority
@@ -411,7 +412,7 @@ export function HeroSpotlightClient({ initial }: HeroSpotlightClientProps) {
                 aria-label={displayHero.title}
                 className={`shrink-0 rounded-xl ${focusRing}`}
               >
-                <Image
+                <MangaImage
                   src={coverSrc}
                   alt=""
                   priority

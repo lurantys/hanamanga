@@ -1,5 +1,4 @@
 import { getTrending, pickHero } from "@/lib/read";
-import { enhanceWithAniList } from "@/lib/catalog";
 import { HERO_FALLBACK_GRADIENT } from "@/lib/ui";
 import { HeroSpotlightClient } from "./HeroSpotlightClient";
 
@@ -28,6 +27,5 @@ export async function HeroSpotlight() {
   }
   const picked = data ? pickHero(data.data) : null;
   if (!picked) return <HeroFallback />;
-  const hero = await enhanceWithAniList(picked).catch(() => picked);
-  return <HeroSpotlightClient initial={hero} />;
+  return <HeroSpotlightClient initial={picked} />;
 }

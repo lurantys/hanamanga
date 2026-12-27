@@ -59,6 +59,13 @@ const timeout = (ms, label) => Promise.race([
   assert.equal((await snapshot.readMangaSnapshot('al%3A7')).title, 'Saved');
   const reloaded = load('lib/manga-snapshot.ts');
   assert.equal((await reloaded.readMangaSnapshot('al:7')).title, 'Saved');
+  const trending = { data: [{ id: 'al:7', title: 'Saved' }], total: 1, limit: 18, offset: 0 };
+  await load('lib/home-row.ts').homeRow('trending', async () => trending);
+  const { homeRow } = load('lib/home-row.ts');
+  const unavailable = async () => { throw new Error('429'); };
+  assert.deepEqual(await homeRow('trending', unavailable), trending);
+  assert.deepEqual(await homeRow('trending', async () => ({ data: [] })), trending);
+  await assert.rejects(homeRow('KR', unavailable), /429/);
   fs.rmSync(process.env.HANA_SNAPSHOT_DIR, { recursive: true, force: true });
 
   // The catalog fallback runs inside ISR renders and unstable_cache, where

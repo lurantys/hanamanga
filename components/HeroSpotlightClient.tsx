@@ -25,7 +25,7 @@ import { HeroLoading } from "./HeroLoading";
 import { StarIcon } from "./icons";
 
 type HeroSpotlightClientProps = {
-  initial: Manga;
+  initial: Manga | null;
 };
 
 type HeroState = {
@@ -72,13 +72,13 @@ export function HeroSpotlightClient({ initial }: HeroSpotlightClientProps) {
   };
 
   const displayHero = hero?.manga ?? (
-    trending?.id === initial.id && !initial.bannerUrl ? trending : initial
+    initial && trending?.id === initial.id && !initial.bannerUrl ? trending : initial
   );
   const isContinue = hero?.isContinue ?? false;
   const chapterId = hero?.chapterId;
   const chapterLabel = hero?.chapterLabel;
-  const bannerSrc = aniListArtwork(displayHero.bannerUrl);
-  const coverSrc = aniListArtwork(displayHero.coverUrl);
+  const bannerSrc = aniListArtwork(displayHero?.bannerUrl);
+  const coverSrc = aniListArtwork(displayHero?.coverUrl);
 
   useLayoutEffect(() => {
     if (!dataReady) return;
@@ -211,10 +211,10 @@ export function HeroSpotlightClient({ initial }: HeroSpotlightClientProps) {
   }, [dataReady]);
 
   // Progress and snapshot notifications must not restart an in-flight lookup.
-  const mangaId = displayHero.id;
+  const mangaId = displayHero?.id ?? "";
   const isTrending = hero === null;
   useEffect(() => {
-    if (!ready || !dataReady || bannerSrc) return;
+    if (!ready || !dataReady || !mangaId || bannerSrc) return;
     const controller = new AbortController();
     let retry: ReturnType<typeof setTimeout> | undefined;
 
@@ -270,6 +270,9 @@ export function HeroSpotlightClient({ initial }: HeroSpotlightClientProps) {
     };
   }, [ready, dataReady, mangaId, bannerSrc, isContinue, isTrending]);
 
+  if (!dataReady || !ready) return <HeroLoading />;
+  if (!displayHero) return <div aria-hidden className="h-24 md:h-48" />;
+
   const rating = displayHero.rating ?? 0;
   const match = rating.toFixed(1);
   const ratingClass = ratingBadgeClass[ratingTier(rating)];
@@ -283,8 +286,6 @@ export function HeroSpotlightClient({ initial }: HeroSpotlightClientProps) {
   const primaryHref = isContinue && chapterId
     ? progressReadHref(displayHero.id, { chapterId, chapterLabel: hero?.chapterLabel, chapterNumber: hero?.chapterNumber })
     : `/read/${displayHero.id}`;
-
-  if (!dataReady || !ready) return <HeroLoading />;
 
   return (
     <div>

@@ -44,7 +44,14 @@ async function visible(page, selector) { await page.locator(selector).waitFor({ 
       if (first) window.firstHomeRow ??= first.getAttribute('aria-label');
     }).observe(document, { childList: true, subtree: true });
   });
-  await page.goto(`${base}/loading-regression-fixture`);
+  await page.route('**/api/manga?*', route => route.fulfill({ status: 429, json: { data: [] } }));
+  // A running dev server may need a moment to discover the new route.
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const response = await page.goto(`${base}/loading-regression-fixture`);
+    if (response.status() !== 404) break;
+    await delay(300);
+  }
+  await page.locator('[data-no-trending] a[href="/read/al:1/chapter-1?chapter=1"]').first().waitFor({ state: 'attached' });
   await page.waitForFunction(() => window.firstHomeRow);
   assert.equal(await page.evaluate(() => window.firstHomeRow), 'Continue Reading');
   await visible(page, 'main[aria-label="Loading browse page"]');

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { HomeRows } from "@/components/HomeRows";
+import { HeroSpotlightClient } from "@/components/HeroSpotlightClient";
 import { ContinueRow } from "@/components/ContinueRow";
 import { RouteSkeleton } from "@/components/RouteSkeleton";
 import { BrowseGrid } from "@/components/BrowseGrid";
@@ -17,6 +18,7 @@ export default function LoadingFixture() {
   const [view, setView] = useState<string>("browse");
   const [query, setQuery] = useState("first");
   return <>
+    {view === "browse" && <div hidden data-no-trending><HeroSpotlightClient initial={null} /></div>}
     {view === "browse" && <div hidden data-home-rows="">
       <HomeRows>
         <ContinueRow />

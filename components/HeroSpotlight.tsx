@@ -1,31 +1,14 @@
-import { getTrending, pickHero } from "@/lib/read";
-import { HERO_FALLBACK_GRADIENT } from "@/lib/ui";
+import { getManga, getManhua, getTrending, getWebtoons, pickHero } from "@/lib/read";
 import { HeroSpotlightClient } from "./HeroSpotlightClient";
 
-function HeroFallback() {
-  return (
-      <section className="relative flex hero-mobile-height w-full items-center justify-center overflow-hidden bg-zinc-950 hero-desktop-height">
-      <div
-        className="absolute inset-0"
-        style={{
-          background: HERO_FALLBACK_GRADIENT,
-        }}
-      />
-      <p className="relative px-6 text-center text-sm text-zinc-500">
-        New manga is on the way — try again in a moment.
-      </p>
-    </section>
-  );
-}
-
 export async function HeroSpotlight() {
-  let data;
-  try {
-    data = await getTrending();
-  } catch {
-    data = null;
+  const trending = await getTrending().catch(() => null);
+  let picked = pickHero(trending?.data ?? []);
+  // These calls share the homepage rows' React cache entries.
+  for (const row of [getManga, getWebtoons, getManhua]) {
+    if (picked) break;
+    picked = pickHero(await row(18).catch(() => []));
   }
-  const picked = data ? pickHero(data.data) : null;
-  if (!picked) return <HeroFallback />;
+  // Continue Reading and the library can render even if every public row fails.
   return <HeroSpotlightClient initial={picked} />;
 }

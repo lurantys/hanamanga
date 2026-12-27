@@ -1,4 +1,5 @@
 import { withDeadline } from "./deadline";
+import { homeRow } from "./home-row";
 import { getWeebLookupData } from "./weebcentral";
 import { TtlCache } from "./ttl-cache";
 import { cache } from "react";
@@ -22,7 +23,7 @@ const SOURCE_REVALIDATE = 3600;
 
 const cachedTrending = stableCache(
   async (limit = 18): Promise<MangaListResult> =>
-    fetchAniListList({ limit, sort: "trending" }),
+    homeRow("trending", () => fetchAniListList({ limit, sort: "trending" })),
   ["home-trending-v2"],
   { revalidate: HOME_ROWS_REVALIDATE, tags: ["home-trending"] },
 );
@@ -31,21 +32,21 @@ export const getTrending = cache(cachedTrending);
 
 const cachedWebtoonsAl = stableCache(
   async (limit = 18): Promise<MangaListResult> =>
-    fetchAniListList({ limit, sort: "popular", origin: "KR" }),
+    homeRow("KR", () => fetchAniListList({ limit, sort: "popular", origin: "KR" })),
   ["home-webtoons-al"],
   { revalidate: HOME_ROWS_REVALIDATE, tags: ["home-webtoons"] },
 );
 
 const cachedManhuaAl = stableCache(
   async (limit = 18): Promise<MangaListResult> =>
-    fetchAniListList({ limit, sort: "popular", origin: "CN" }),
+    homeRow("CN", () => fetchAniListList({ limit, sort: "popular", origin: "CN" })),
   ["home-manhua-al"],
   { revalidate: HOME_ROWS_REVALIDATE, tags: ["home-manhua"] },
 );
 
 const cachedMangaAl = stableCache(
   async (limit = 18): Promise<MangaListResult> =>
-    fetchAniListList({ limit, sort: "popular", origin: "JP" }),
+    homeRow("JP", () => fetchAniListList({ limit, sort: "popular", origin: "JP" })),
   ["home-manga-al"],
   { revalidate: HOME_ROWS_REVALIDATE, tags: ["home-manga"] },
 );

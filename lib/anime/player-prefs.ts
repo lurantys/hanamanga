@@ -1,0 +1,45 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+import { read, subscribe, write } from "./storage";
+import type { TrackId } from "./stream";
+
+export type SubtitleStyle = {
+  size: number; // 1 = default
+  color: "white" | "yellow";
+  background: "shadow" | "glass" | "solid";
+  lift: number; // % of the player height added below the text
+};
+export type PlayerPrefs = {
+  volume: number;
+  muted: boolean;
+  speed: number;
+  /** Preferred height; 0 = automatic. */
+  quality: number;
+  track: TrackId;
+  source: string | null;
+  /** Subtitle id per audio kind, so dubs can stay subtitle-free. "off" hides them. */
+  subtitles: { sub: string; dub: string };
+  style: SubtitleStyle;
+  autoplayNext: boolean;
+  autoSkip: boolean;
+  ambient: boolean;
+};
+
+const KEY = "hana-anime:player";
+export const DEFAULT_STYLE: SubtitleStyle = { size: 1, color: "white", background: "shadow", lift: 0 };
+const DEFAULTS: PlayerPrefs = {
+  volume: 1, muted: false, speed: 1, quality: 0, track: "ssub", source: null,
+  subtitles: { sub: "english", dub: "off" }, style: DEFAULT_STYLE,
+  autoplayNext: true, autoSkip: false, ambient: true,
+};
+
+let last: { stored: unknown; value: PlayerPrefs } | null = null;
+export function getPrefs(): PlayerPrefs {
+  const stored = read<Partial<PlayerPrefs> | null>(KEY, null);
+  if (!stored) return DEFAULTS;
+  if (last?.stored !== stored) last = { stored, value: { ...DEFAULTS, ...stored } };
+  return last.value;
+}
+export const setPrefs = (patch: Partial<PlayerPrefs>) => write(KEY, { ...getPrefs(), ...patch });
+export const usePrefs = () => useSyncExternalStore(subscribe, getPrefs, () => DEFAULTS);

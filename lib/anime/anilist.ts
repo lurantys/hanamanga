@@ -1,0 +1,249 @@
+import type { Anime, AnimeListResult } from "./types";
+
+const API = "https://graphql.anilist.co";
+
+type Sort = "popular" | "trending" | "top" | "newest";
+const SORT_MAP: Record<Sort, string> = {
+  popular: "POPULARITY_DESC",
+  trending: "TRENDING_DESC",
+  top: "SCORE_DESC",
+  newest: "START_DATE_DESC",
+};
+
+export const ANIME_FIELDS = /* GraphQL */ `
+  id idMal
+  title { romaji english native }
+  synonyms
+  description(asHtml: false)
+  coverImage { large extraLarge }
+  bannerImage
+  genres
+  averageScore
+  popularity
+  status
+  episodes
+  duration
+  season
+  seasonYear
+  format
+  source
+  isAdult
+  startDate { year month day }
+  trailer { id site thumbnail }
+  studios(isMain: true) { nodes { name } }
+  externalLinks { site url }
+  streamingEpisodes { title thumbnail url site }
+`;
+
+const LIST_QUERY = /* GraphQL */ `
+  query AnimeList(
+    $page: Int, $perPage: Int, $sort: [MediaSort], $search: String,
+    $genre_in: [String], $status: MediaStatus, $season: MediaSeason,
+    $seasonYear: Int, $format_in: [MediaFormat], $isAdult: Boolean,
+    $startDate_greater: FuzzyDateInt, $startDate_lesser: FuzzyDateInt,
+    $averageScore_greater: Int
+  ) {
+    Page(page: $page, perPage: $perPage) {
+      pageInfo { total currentPage lastPage perPage }
+      media(
+        type: ANIME, search: $search, sort: $sort, genre_in: $genre_in,
+        status: $status, season: $season, seasonYear: $seasonYear,
+        format_in: $format_in, isAdult: $isAdult,
+        startDate_greater: $startDate_greater, startDate_lesser: $startDate_lesser,
+        averageScore_greater: $averageScore_greater
+      ) { ${ANIME_FIELDS} }
+    }
+  }
+`;
+
+const MEDIA_QUERY = /* GraphQL */ `
+  query AnimeMedia($id: Int) {
+    Media(id: $id, type: ANIME) {
+      ${ANIME_FIELDS}
+      characters(sort: ROLE, perPage: 24) {
+        edges {
+          role
+          node { id name { full } image { large } }
+          voiceActors(language: JAPANESE) { name { full } }
+        }
+      }
+      relations {
+        edges { node { type ${ANIME_FIELDS} } }
+      }
+      recommendations(sort: RATING_DESC, perPage: 18) {
+        nodes { mediaRecommendation { type ${ANIME_FIELDS} } }
+      }
+    }
+  }
+`;
+
+// Hybrid by necessity: AniList is called server-side (browser-direct calls
+// get 429'd / blocked in some Chrome profiles) but cached in-memory for
+// 5 minutes per server process — so AniList sees ~1 hit per query per 5 min
+// regardless of visitor count. Client components reuse the same cache.
+const gqlCache = new Map<string, { exp: number; data: unknown }>();
+const inFlight = new Map<string, Promise<unknown>>();
+
+/** Sections of one page often need the same query: share the request. */
+function gql<T>(query: string, variables: Record<string, unknown>): Promise<T> {
+  const key = `${query}\n${JSON.stringify(variables)}`;
+  const hit = gqlCache.get(key);
+  if (hit && hit.exp > Date.now()) return Promise.resolve(hit.data as T);
+  const pending = inFlight.get(key);
+  if (pending) return pending as Promise<T>;
+  const request = gqlRequest<T>(key, query, variables).finally(() => inFlight.delete(key));
+  inFlight.set(key, request);
+  return request;
+}
+
+async function gqlRequest<T>(key: string, query: string, variables: Record<string, unknown>, attempt = 0): Promise<T> {
+  const res = await fetch(API, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "User-Agent": "HanaAnime/0.1-test" },
+    body: JSON.stringify({ query, variables }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (res.status === 429 && attempt < 2) {
+    const wait = Math.min(Math.max(Number(res.headers.get("retry-after") || "2") * 1000, 1000), 5000);
+    await new Promise((r) => setTimeout(r, wait));
+    return gqlRequest<T>(key, query, variables, attempt + 1);
+  }
+  const json = (await res.json().catch(() => null)) as { data?: T; errors?: { message?: string }[] } | null;
+  if (json?.errors?.[0]) throw new Error(json.errors[0].message ?? "AniList error");
+  if (!json?.data) throw new Error("AniList returned no data");
+  gqlCache.set(key, { exp: Date.now() + 300_000, data: json.data });
+  return json.data;
+}
+
+type Raw = {
+  type?: string | null;
+  id: number; idMal?: number | null;
+  title?: { romaji?: string | null; english?: string | null; native?: string | null } | null;
+  synonyms?: string[] | null; description?: string | null;
+  coverImage?: { large?: string | null; extraLarge?: string | null } | null;
+  bannerImage?: string | null; genres?: string[] | null;
+  averageScore?: number | null; popularity?: number | null;
+  status?: string | null; episodes?: number | null; duration?: number | null;
+  season?: string | null; seasonYear?: number | null; format?: string | null; source?: string | null;
+  startDate?: { year?: number | null } | null;
+  trailer?: { id?: string | null; site?: string | null } | null;
+  studios?: { nodes?: { name?: string | null }[] | null } | null;
+  externalLinks?: { site?: string | null; url?: string | null }[] | null;
+  streamingEpisodes?: { title?: string | null; thumbnail?: string | null; url?: string | null; site?: string | null }[] | null;
+  characters?: { edges?: { role?: string | null; node?: { id?: number | null; name?: { full?: string | null } | null; image?: { large?: string | null } | null } | null; voiceActors?: { name?: { full?: string | null } | null }[] | null }[] | null } | null;
+  relations?: { edges?: { node?: Raw | null }[] | null } | null;
+  recommendations?: { nodes?: { mediaRecommendation?: Raw | null }[] | null } | null;
+};
+
+/** "Episode 12 - Title" -> 12. AniList lists some shows newest-first. */
+function episodeNumberOf(title?: string | null): number | null {
+  const m = /^episode\s+(\d+)\b/i.exec(title ?? "");
+  return m ? Number(m[1]) : null;
+}
+
+function toAnime(m: Raw): Anime {
+  return {
+    key: `al:${m.id}`,
+    id: m.id,
+    idMal: m.idMal,
+    title: m.title?.english ?? m.title?.romaji ?? m.title?.native ?? "Untitled",
+    romaji: m.title?.romaji,
+    english: m.title?.english,
+    native: m.title?.native,
+    synonyms: m.synonyms ?? undefined,
+    description: m.description,
+    coverUrl: m.coverImage?.extraLarge ?? m.coverImage?.large ?? null,
+    bannerUrl: m.bannerImage ?? null,
+    genres: m.genres ?? [],
+    averageScore: m.averageScore,
+    popularity: m.popularity,
+    status: m.status,
+    episodes: m.episodes,
+    duration: m.duration,
+    season: m.season,
+    seasonYear: m.seasonYear,
+    format: m.format,
+    source: m.source,
+    studio: m.studios?.nodes?.[0]?.name ?? null,
+    trailerId: m.trailer?.id,
+    trailerSite: m.trailer?.site,
+    externalLinks: (m.externalLinks ?? []).filter((l) => l.site && l.url).map((l) => ({ site: l.site!, url: l.url! })),
+    // AniList streamingEpisodes carry the number only inside the title.
+    streamingEpisodes: m.streamingEpisodes?.map((e, i) => ({
+      title: e.title?.replace(/^episode\s+\d+\s*[-–:]\s*/i, "") ?? null,
+      episode: episodeNumberOf(e.title) ?? i + 1,
+      url: e.url,
+      thumbnailUrl: e.thumbnail,
+    })),
+    startYear: m.startDate?.year,
+    characters: (m.characters?.edges ?? [])
+      .filter((e) => e.node?.name?.full)
+      .map((e) => ({
+        id: e.node!.id ?? 0,
+        name: e.node!.name!.full!,
+        imageUrl: e.node?.image?.large,
+        role: e.role,
+        voiceActor: e.voiceActors?.[0]?.name?.full,
+      })),
+    relations: (m.relations?.edges ?? [])
+      // Relations also list the source manga and novels.
+      .filter((e) => e.node && e.node.type !== "MANGA").slice(0, 12).map((e) => toAnime(e.node!)),
+    recommendations: (m.recommendations?.nodes ?? [])
+      .map((n) => n.mediaRecommendation)
+      .filter((n): n is Raw => !!n && n.type !== "MANGA").map(toAnime),
+  };
+}
+
+export async function fetchAnimeList(opts: {
+  page?: number; perPage?: number; sort?: Sort; search?: string;
+  genres?: string[]; status?: string; season?: string; seasonYear?: number;
+  format?: string; minScore?: number;
+} = {}): Promise<AnimeListResult> {
+  const perPage = opts.perPage ?? 18;
+  const page = opts.page ?? 1;
+  const variables: Record<string, unknown> = {
+    page, perPage,
+    sort: [SORT_MAP[opts.sort ?? "popular"]],
+    isAdult: false,
+  };
+  if (opts.search?.trim()) variables.search = opts.search.trim();
+  if (opts.genres?.length) variables.genre_in = opts.genres;
+  if (opts.status) variables.status = opts.status;
+  if (opts.season) variables.season = opts.season;
+  if (opts.seasonYear) variables.seasonYear = opts.seasonYear;
+  if (opts.format) variables.format_in = [opts.format];
+  if (opts.minScore) variables.averageScore_greater = opts.minScore * 10 - 1;
+  const data = await gql<{ Page?: { pageInfo?: { total?: number | null }; media?: Raw[] | null } }>(LIST_QUERY, variables);
+  return {
+    data: (data.Page?.media ?? []).map(toAnime),
+    total: data.Page?.pageInfo?.total ?? 0,
+    page, perPage,
+  };
+}
+
+export const getTrending = () => fetchAnimeList({ sort: "trending", perPage: 18 });
+export const getPopular = () => fetchAnimeList({ sort: "popular", perPage: 18 });
+export const getTopRated = () => fetchAnimeList({ sort: "top", perPage: 18 });
+export const getMovies = () => fetchAnimeList({ sort: "popular", perPage: 18, format: "MOVIE" });
+export const getThisSeason = () => {
+  const now = new Date();
+  const season = ["WINTER", "SPRING", "SUMMER", "FALL"][Math.floor(now.getUTCMonth() / 3)];
+  return fetchAnimeList({ sort: "popular", perPage: 18, season, seasonYear: now.getUTCFullYear() });
+};
+
+export async function searchAnime(q: string, perPage = 24, page = 1): Promise<AnimeListResult> {
+  if (!q.trim()) return { data: [], total: 0, page, perPage };
+  const data = await gql<{ Page?: { pageInfo?: { total?: number | null }; media?: Raw[] | null } }>(LIST_QUERY, {
+    page, perPage, search: q.trim(), sort: ["SEARCH_MATCH", "POPULARITY_DESC"], isAdult: false,
+  });
+  return { data: (data.Page?.media ?? []).map(toAnime), total: data.Page?.pageInfo?.total ?? 0, page, perPage };
+}
+
+export async function fetchAnimeById(id: number): Promise<Anime | null> {
+  try {
+    const data = await gql<{ Media?: Raw | null }>(MEDIA_QUERY, { id });
+    return data.Media ? toAnime(data.Media) : null;
+  } catch {
+    return null;
+  }
+}

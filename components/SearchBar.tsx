@@ -2,12 +2,15 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { SearchLiveResults as AnimeSearchLiveResults } from "./anime/SearchLiveResults";
 import { SearchLiveResults } from "./SearchLiveResults";
 import { SearchIcon, CloseIcon } from "./icons";
+import { useSection } from "@/lib/anime/section";
 import { popoverSurface, focusRing } from "@/lib/ui";
 
 export function SearchBar() {
   const router = useRouter();
+  const { section, base } = useSection();
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -47,11 +50,13 @@ export function SearchBar() {
     return () => window.clearTimeout(id);
   }, [open, query]);
 
+  const LiveResults = section === "anime" ? AnimeSearchLiveResults : SearchLiveResults;
+
   const goTo = (search: string) => {
     const trimmed = search.trim();
     if (!trimmed) return;
     close();
-    router.push(`/search?q=${encodeURIComponent(trimmed)}`);
+    router.push(`${base}/search?q=${encodeURIComponent(trimmed)}`);
   };
 
   const onSubmit = (event: FormEvent) => {
@@ -85,8 +90,8 @@ export function SearchBar() {
                   }
                 }
               }}
-              placeholder="Search manga or author…"
-              aria-label="Search manga"
+              placeholder={section === "anime" ? "Search anime…" : "Search manga or author…"}
+              aria-label={`Search ${section}`}
               role="combobox"
               aria-expanded
               aria-controls="header-search-results"
@@ -115,7 +120,7 @@ export function SearchBar() {
               id="header-search-results"
               className={`${popoverSurface} absolute right-0 top-full z-50 mt-2 w-[min(24rem,calc(100vw-2rem))] overflow-hidden p-4`}
             >
-              <SearchLiveResults
+              <LiveResults
                 key={debouncedQuery}
                 query={debouncedQuery}
                 onPick={close}
@@ -127,7 +132,7 @@ export function SearchBar() {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          aria-label="Search manga"
+          aria-label={`Search ${section}`}
           aria-haspopup="dialog"
           className={`flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-zinc-900/60 text-zinc-200 transition-colors duration-200 hover:border-white/25 hover:bg-zinc-800/80 hover:text-white ${focusRing}`}
         >

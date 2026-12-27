@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
+import { useSection } from "@/lib/anime/section";
 import { useAuth } from "@/lib/auth";
 import { useProviderAvatar } from "@/lib/use-provider-avatar";
 import { focusRing } from "@/lib/ui";
@@ -12,7 +12,7 @@ import { SignInIcon } from "./AuthIcons";
 import { ACCOUNT_MAINTENANCE } from "@/lib/account-status";
 
 export function MobileTabBar() {
-  const pathname = usePathname();
+  const { base, pathname } = useSection();
   const { user, loading } = useAuth();
   const avatar = useProviderAvatar(user?.id ?? null);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
@@ -55,10 +55,10 @@ export function MobileTabBar() {
     }
   }, [pathname, user?.id, loading]);
 
-  const isHome = pathname === "/";
-  const isBrowse = pathname.startsWith("/browse");
-  const isSearch = pathname.startsWith("/search");
-  const isLibrary = pathname.startsWith("/library");
+  const isHome = pathname === (base || "/");
+  const isBrowse = pathname.startsWith(`${base}/browse`);
+  const isSearch = pathname.startsWith(`${base}/search`);
+  const isLibrary = pathname.startsWith(`${base}/library`);
   const isAccount =
     pathname.startsWith("/account") || pathname.startsWith("/login");
 
@@ -106,7 +106,7 @@ export function MobileTabBar() {
 
         {/* Home */}
         <Link
-          href="/"
+          href={base || "/"}
           aria-label="Hana home"
           aria-current={isHome ? "page" : undefined}
           title="Home"
@@ -145,7 +145,7 @@ export function MobileTabBar() {
 
         {/* Browse */}
         <Link
-          href="/browse"
+          href={`${base}/browse`}
           aria-label="Browse"
           aria-current={isBrowse ? "page" : undefined}
           title="Browse"
@@ -178,7 +178,7 @@ export function MobileTabBar() {
 
         {/* Search */}
         <Link
-          href="/search"
+          href={`${base}/search`}
           aria-label="Search"
           aria-current={isSearch ? "page" : undefined}
           title="Search"
@@ -211,7 +211,7 @@ export function MobileTabBar() {
 
         {/* Library */}
         <Link
-          href="/library"
+          href={`${base}/library`}
           aria-label="Library"
           aria-current={isLibrary ? "page" : undefined}
           title="Library"

@@ -1,0 +1,112 @@
+export type AnimeStatus = "RELEASING" | "FINISHED" | "NOT_YET_RELEASED" | "CANCELLED" | "HIATUS";
+
+export type Anime = {
+  /** Provider-namespaced key used in URLs, e.g. "tmdb:12345" or "al:154587". */
+  key: string;
+  id: number;
+  idMal?: number | null;
+  title: string;
+  romaji?: string | null;
+  english?: string | null;
+  native?: string | null;
+  synonyms?: string[];
+  description?: string | null;
+  coverUrl?: string | null;
+  bannerUrl?: string | null;
+  genres: string[];
+  averageScore?: number | null; // 0-100 from AniList
+  popularity?: number | null;
+  status?: AnimeStatus | string | null;
+  episodes?: number | null;
+  duration?: number | null; // minutes
+  season?: string | null;
+  seasonYear?: number | null;
+  format?: string | null; // TV, TV_SHORT, MOVIE, SPECIAL, OVA, ONA, MUSIC
+  source?: string | null;
+  studio?: string | null;
+  trailerId?: string | null;
+  trailerSite?: string | null;
+  externalLinks?: { site: string; url: string }[];
+  streamingEpisodes?: { title?: string | null; episode?: number | null; url?: string | null; thumbnailUrl?: string | null }[];
+  startYear?: number | null;
+  characters?: { id: number; name: string; imageUrl?: string | null; role?: string | null; voiceActor?: string | null }[];
+  relations?: Anime[];
+  recommendations?: Anime[];
+};
+
+/** One entry of an episode list, merged from every metadata source we have. */
+export type EpisodeInfo = {
+  number: number;
+  title?: string | null;
+  synopsis?: string | null;
+  thumbnailUrl?: string | null;
+  airedOn?: string | null;
+  durationSeconds?: number | null;
+  filler?: boolean;
+  skips?: SkipSegment[];
+};
+
+export type SkipSegment = { kind: "recap" | "opening" | "ending" | "preview"; start: number; end: number };
+
+/** Just what cards and local storage need: keeps page payloads small. */
+export function slimAnime(a: Anime): Anime {
+  return {
+    key: a.key, id: a.id, title: a.title, description: a.description,
+    coverUrl: a.coverUrl, bannerUrl: a.bannerUrl, genres: a.genres,
+    averageScore: a.averageScore, status: a.status, episodes: a.episodes,
+    seasonYear: a.seasonYear, format: a.format, studio: a.studio,
+  };
+}
+
+export function formatLabel(format?: string | null): string | null {
+  if (!format) return null;
+  const labels: Record<string, string> = { TV: "TV", TV_SHORT: "TV Short", MOVIE: "Movie", SPECIAL: "Special", OVA: "OVA", ONA: "ONA", MUSIC: "Music" };
+  return labels[format] ?? format;
+}
+
+export type AnimeListResult = { data: Anime[]; total: number; page: number; perPage: number };
+
+export function rating10(a: Pick<Anime, "averageScore">): number {
+  return a.averageScore ? a.averageScore / 10 : 0;
+}
+
+export function statusLabel(status?: string | null): string {
+  switch (status) {
+    case "RELEASING": return "Ongoing";
+    case "FINISHED": return "Completed";
+    case "NOT_YET_RELEASED": return "Upcoming";
+    case "HIATUS": return "Hiatus";
+    case "CANCELLED": return "Cancelled";
+    default: return "Series";
+  }
+}
+
+/** Clean AniList HTML description to plain text. */
+export function cleanDescription(html?: string | null): string {
+  if (!html) return "";
+  return html
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/p>/gi, "\n\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#0?39;|&rsquo;|&lsquo;/g, "'")
+    .replace(/&ldquo;|&rdquo;/g, '"')
+    .replace(/&mdash;/g, "—")
+    .replace(/&hellip;/g, "…")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+export function truncate(text: string | null | undefined, max = 160): string {
+  const t = cleanDescription(text);
+  if (t.length <= max) return t;
+  return t.slice(0, max - 1).trimEnd() + "…";
+}
+
+export const GENRES = [
+  "Action", "Adventure", "Comedy", "Drama", "Ecchi", "Fantasy", "Horror",
+  "Mahou Shoujo", "Mecha", "Music", "Mystery", "Psychological", "Romance",
+  "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller",
+] as const;

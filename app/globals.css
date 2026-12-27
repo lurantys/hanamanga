@@ -448,10 +448,13 @@ body {
 @media (prefers-reduced-motion: no-preference) {
   [data-moving-cover] [data-cover-slot] { visibility: hidden; }
   [data-manga-details] h1,
+  [data-anime-details] h1,
+  .search-expanded a[href^="/anime/"],
   .search-expanded a[href^="/manga/"] {
     animation: hana-reveal 200ms ease-out backwards;
   }
-  [data-manga-details] > :first-child {
+  [data-manga-details] > :first-child,
+  [data-anime-details] > :first-child {
     animation: hana-reveal 280ms ease-out backwards;
   }
   .manga-card-surface:active { scale: .98; }
@@ -532,4 +535,169 @@ body {
     transition-duration: 180ms;
     transition-timing-function: cubic-bezier(.22, 1, .36, 1);
   }
+}
+
+/* ---------- Player ---------- */
+
+/* The player writes --p (played) and --b (buffered), 0..1, on its root. */
+@property --p { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --b { syntax: "<number>"; inherits: true; initial-value: 0; }
+
+.timeline-chapter { transition: height 160ms cubic-bezier(.22, 1, .36, 1); }
+.player-timeline:is(:hover, [data-dragging]) .timeline-chapter { height: 6px; }
+.player-timeline:is(:hover, [data-dragging]) .timeline-chapter[data-active] { height: 9px; }
+.timeline-buffer,
+.timeline-played {
+  position: absolute;
+  inset: 0;
+  transform-origin: left;
+}
+.timeline-buffer {
+  background: rgb(255 255 255 / .28);
+  transform: scaleX(clamp(0, (var(--b) - var(--s)) / var(--e), 1));
+}
+.timeline-played {
+  background: var(--color-red-500);
+  transform: scaleX(clamp(0, (var(--p) - var(--s)) / var(--e), 1));
+}
+.timeline-thumb {
+  position: absolute;
+  left: calc(var(--p) * 100%);
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: 0 2px 10px rgb(0 0 0 / .5);
+  scale: 0;
+  transition: scale 180ms cubic-bezier(.34, 1.56, .64, 1);
+  pointer-events: none;
+}
+.player-timeline:is(:hover, :focus-visible, [data-dragging]) .timeline-thumb { scale: 1; }
+.player-timeline[data-dragging] .timeline-thumb { scale: 1.25; }
+@media (pointer: coarse) { .timeline-thumb { scale: 1; } }
+.player-preview { translate: -50% 0; animation: sheet-fade-in 120ms ease-out both; }
+
+.player-root:fullscreen { border-radius: 0; max-height: none; width: 100vw; height: 100vh; }
+.player-root[data-idle] { cursor: none; }
+
+/* Chrome slides a few pixels as it fades, so it feels attached to the edge. */
+.player-chrome { transition: opacity 220ms ease-out, translate 320ms cubic-bezier(.22, 1, .36, 1); }
+.player-root[data-idle] .player-chrome { opacity: 0; pointer-events: none; }
+.player-root[data-idle] .player-chrome[data-edge="bottom"] { translate: 0 12px; }
+.player-root[data-idle] .player-chrome[data-edge="top"] { translate: 0 -12px; }
+
+.player-button {
+  position: relative;
+  display: inline-flex;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  color: rgb(244 244 245);
+  outline: none;
+  transition: background-color 160ms, color 160ms, scale 220ms cubic-bezier(.34, 1.56, .64, 1);
+}
+.player-button:hover { background: rgb(255 255 255 / .12); color: #fff; }
+.player-button:active { scale: .88; }
+.player-button:focus-visible { box-shadow: 0 0 0 2px rgb(255 255 255 / .7); }
+.player-button:disabled { opacity: .35; pointer-events: none; }
+.player-button[aria-expanded="true"] svg { rotate: 40deg; }
+.player-button svg { transition: rotate 320ms cubic-bezier(.22, 1, .36, 1); }
+@media (hover: hover) and (pointer: fine) {
+  .player-button[data-tip]::after {
+    content: attr(data-tip);
+    position: absolute;
+    bottom: calc(100% + .9rem);
+    white-space: nowrap;
+    border-radius: .5rem;
+    background: rgb(9 9 11 / .9);
+    padding: .3rem .55rem;
+    font-size: .7rem;
+    font-weight: 600;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1);
+    opacity: 0;
+    translate: 0 4px;
+    transition: opacity 140ms ease-out, translate 200ms cubic-bezier(.22, 1, .36, 1);
+    pointer-events: none;
+  }
+  .player-button[data-tip]:is(:hover, :focus-visible)::after { opacity: 1; translate: 0 0; transition-delay: 350ms; }
+  .player-button[aria-expanded="true"]::after { display: none; }
+}
+
+.player-volume {
+  appearance: none;
+  height: 1.25rem;
+  background: transparent;
+  cursor: pointer;
+  outline: none;
+}
+.player-volume::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: linear-gradient(to right, #fff calc(var(--v) * 100%), rgb(255 255 255 / .25) 0);
+}
+.player-volume::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border-radius: 9999px;
+  background: #fff;
+}
+.player-volume::-moz-range-track { height: 4px; border-radius: 9999px; background: rgb(255 255 255 / .25); }
+.player-volume::-moz-range-progress { height: 4px; border-radius: 9999px; background: #fff; }
+.player-volume::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 9999px; background: #fff; }
+.player-volume:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px rgb(255 255 255 / .4); }
+
+/* Subtitles scale with the video, so they look the same at any size. */
+.player-subtitles { container-type: size; }
+.player-subtitles > div { font-size: max(13px, calc(5.1cqh * var(--sub-size))); line-height: 1.32; }
+.player-subtitles span {
+  display: inline-block;
+  max-width: 88%;
+  white-space: pre-line;
+  border-radius: .3em;
+  font-weight: 700;
+  text-wrap: balance;
+}
+.player-subtitles [data-background="shadow"] {
+  text-shadow: 0 0 .1em #000, 0 0 .14em #000, .04em .05em .08em #000, -.03em -.03em .06em #000, 0 .1em .3em rgb(0 0 0 / .8);
+}
+.player-subtitles [data-background="glass"] { background: rgb(9 9 11 / .55); padding: .12em .5em; backdrop-filter: blur(8px); }
+.player-subtitles [data-background="solid"] { background: #000; padding: .12em .5em; }
+
+.player-menu { max-height: 75dvh; transition: height 280ms cubic-bezier(.22, 1, .36, 1); transform-origin: bottom right; animation: menu-in 200ms cubic-bezier(.22, 1, .36, 1) both; }
+@media (min-width: 40rem) { .player-menu { max-height: calc(100% - 6rem); } }
+@keyframes menu-in { from { opacity: 0; transform: translateY(10px) scale(.97); } }
+@keyframes menu-slide { from { opacity: 0; translate: var(--from) 0; } }
+.menu-forward { --from: 24px; animation: menu-slide 240ms cubic-bezier(.22, 1, .36, 1) both; }
+.menu-back { --from: -24px; animation: menu-slide 240ms cubic-bezier(.22, 1, .36, 1) both; }
+
+@keyframes bezel { 0% { opacity: 0; scale: .7; } 25% { opacity: 1; } 100% { opacity: 0; scale: 1.25; } }
+.player-bezel { animation: bezel 560ms ease-out both; }
+@keyframes seek-flash { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0; } }
+.player-seek-flash { animation: seek-flash 700ms ease-out both; }
+@keyframes toast-in { from { opacity: 0; translate: 0 10px; } }
+.player-toast { animation: toast-in 260ms cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes drawer-in { from { translate: 100% 0; } }
+.player-drawer { animation: drawer-in 340ms cubic-bezier(.22, 1, .36, 1) both; }
+.player-spinner { animation: sheet-fade-in 200ms ease-out 280ms both; }
+@keyframes countdown { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+
+.now-playing { display: inline-flex; height: 14px; align-items: flex-end; gap: 3px; }
+.now-playing i { width: 3px; height: 100%; border-radius: 2px; background: var(--color-red-500); transform-origin: bottom; animation: equalize 900ms ease-in-out infinite alternate; }
+.now-playing i:nth-child(2) { animation-delay: -450ms; }
+.now-playing i:nth-child(3) { animation-delay: -200ms; }
+@keyframes equalize { from { transform: scaleY(.3); } to { transform: scaleY(1); } }
+
+.episode-row { content-visibility: auto; contain-intrinsic-size: auto 79px; }
+.watch-grid { transition: grid-template-columns 420ms cubic-bezier(.22, 1, .36, 1), column-gap 420ms cubic-bezier(.22, 1, .36, 1); }
+
+/* Episode stills lift slightly, like covers, without the full hover card. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .episode-still { transition: box-shadow 300ms cubic-bezier(.22, 1, .36, 1), translate 300ms cubic-bezier(.22, 1, .36, 1); }
+  .group:hover > a > .episode-still { translate: 0 -3px; box-shadow: 0 18px 36px rgb(0 0 0 / .45); }
 }

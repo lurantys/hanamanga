@@ -20,15 +20,17 @@ function load(file, mocks = {}) {
 
 let authCalls = 0;
 const accountStatus = load('lib/account-status.ts');
+const access = load('lib/anime/access.ts');
 const { proxy, config } = load('proxy.ts', {
   '@/lib/bots': load('lib/bots.ts'),
   '@/lib/account-status': accountStatus,
+  '@/lib/anime/access': access,
   '@supabase/ssr': { createServerClient: () => {
     authCalls++;
     return { auth: { getUser: async () => ({ data: { user: null } }) } };
   } },
 });
-const readerMatcher = new RegExp(`^(?:${config.matcher[1].has[0].value})$`);
+const readerMatcher = new RegExp(`^(?:${config.matcher.find((m) => m.source === '/read/:path*').has[0].value})$`);
 
 (async () => {
   for (const userAgent of ['meta-externalagent/1.1', 'META-EXTERNALAGENT/1.1', 'facebookexternalhit/1.1', 'Googlebot', 'bingbot', 'Twitterbot', 'Discordbot', 'WhatsApp', 'iframely']) {
@@ -55,5 +57,25 @@ const readerMatcher = new RegExp(`^(?:${config.matcher[1].has[0].value})$`);
   const account = await proxy(new NextRequest('https://hana.example/account'));
   assert.equal(authCalls, 1);
   assert.equal(account.headers.get('location'), 'https://hana.example/login?next=%2Faccount');
+
+  // The anime side: off in production by default, then behind the invite code.
+  process.env.NODE_ENV = 'production';
+  delete process.env.ANIME_ACCESS_CODE;
+  delete process.env.ANIME_OPEN;
+  const visit = (path, cookie = '') => proxy(new NextRequest(`https://hana.example${path}`, { headers: { cookie } }));
+  assert.equal((await visit('/anime')).status, 404);
+  assert.equal((await visit('/watch/al:1')).status, 404);
+  assert.equal((await visit('/api/anime/stream?id=al:1')).status, 404);
+  process.env.ANIME_ACCESS_CODE = 'short';
+  assert.equal((await visit('/anime')).status, 404, 'a guessable code keeps anime off');
+  process.env.ANIME_ACCESS_CODE = 'a-long-enough-code';
+  assert.equal((await visit('/watch/al:1?episode=2')).headers.get('location'), 'https://hana.example/anime/unlock?next=%2Fwatch%2Fal%3A1%3Fepisode%3D2');
+  assert.equal((await visit('/api/anime/hls?url=x')).status, 401);
+  assert.equal((await visit('/anime', `${access.ACCESS_COOKIE}=forged`)).status, 307);
+  assert.equal((await visit('/anime', `${access.ACCESS_COOKIE}=${access.accessPass()}`)).status, 200);
+  const link = new URLSearchParams(access.mediaUrl({ url: 'https://cdn.example/a.ts' }).split('?')[1]);
+  assert.equal(access.readMediaUrl(link).url, 'https://cdn.example/a.ts');
+  link.set('url', 'http://169.254.169.254/');
+  assert.equal(access.readMediaUrl(link), null, 'edited media links are refused');
   console.log('Usage routing checks passed: crawler redirects, human bypass, account maintenance and active auth');
 })().catch((error) => { console.error(error); process.exitCode = 1; });

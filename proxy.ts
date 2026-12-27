@@ -2,10 +2,35 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isBotUserAgent } from "@/lib/bots";
 import { ACCOUNT_MAINTENANCE } from "@/lib/account-status";
+import { ACCESS_COOKIE, animeMode, COOKIE_AGE, isPassValid, MARKER_COOKIE } from "@/lib/anime/access";
+
+/** The anime side is off, open, or behind an invite code. */
+function guardAnime(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
+  const isApi = pathname.startsWith("/api/");
+  const mode = animeMode();
+  if (mode === "off") {
+    if (isApi) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.rewrite(new URL("/not-available", request.url), { status: 404 });
+  }
+  const isUnlock = pathname === "/anime/unlock" || pathname === "/api/anime/unlock";
+  if (mode === "code" && !isPassValid(request.cookies.get(ACCESS_COOKIE)?.value)) {
+    if (isUnlock) return NextResponse.next({ request });
+    if (isApi) return NextResponse.json({ error: "Enter your invite code to keep watching." }, { status: 401 });
+    const url = request.nextUrl.clone();
+    url.pathname = "/anime/unlock";
+    url.search = `?next=${encodeURIComponent(pathname + search)}`;
+    return NextResponse.redirect(url, 307);
+  }
+  const response = NextResponse.next({ request });
+  if (!isApi) response.cookies.set(MARKER_COOKIE, "1", { path: "/", maxAge: COOKIE_AGE, sameSite: "lax" });
+  return response;
+}
 
 /** Auth refresh for account pages; crawler redirects before reader work. */
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
+  if (/^\/(anime|watch|api\/anime)(\/|$)/.test(pathname)) return guardAnime(request);
   if (pathname.startsWith("/read/")) {
     if (isBotUserAgent(request.headers.get("user-agent"))) {
       const mangaId = pathname.split("/")[2];
@@ -62,6 +87,9 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     "/account/:path*",
+    "/anime/:path*",
+    "/watch/:path*",
+    "/api/anime/:path*",
     // Match only known crawlers so human chapter views skip the proxy entirely.
     {
       source: "/read/:path*",

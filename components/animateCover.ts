@@ -1,7 +1,7 @@
 // Capture before a search result unmounts. Painting the decoded pixels avoids
 // requesting another image or keeping the outgoing route alive.
 export function animateCover(anchor: HTMLAnchorElement, path: string) {
-  if (!/^\/manga\/[^/]+\/?$/.test(path) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (!/^\/(manga|anime)\/[^/]+\/?$/.test(path) || /^\/anime\/(browse|search|library|unlock)/.test(path) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const image = anchor.querySelector("img");
   if (!image?.complete || !image.naturalWidth) return;
   const from = image.getBoundingClientRect();

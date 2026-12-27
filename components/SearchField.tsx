@@ -3,10 +3,12 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { SearchIcon, CloseIcon } from "./icons";
+import { useSection } from "@/lib/anime/section";
 import { focusRing } from "@/lib/ui";
 
 export function SearchField({ initialQuery = "" }: { initialQuery?: string }) {
   const router = useRouter();
+  const { section, base } = useSection();
   const [query, setQuery] = useState(initialQuery);
   const [previousQuery, setPreviousQuery] = useState(initialQuery);
   if (previousQuery !== initialQuery) {
@@ -18,7 +20,7 @@ export function SearchField({ initialQuery = "" }: { initialQuery?: string }) {
     event.preventDefault();
     const trimmed = query.trim();
     if (!trimmed) return;
-    router.push(`/search?q=${encodeURIComponent(trimmed)}`);
+    router.push(`${base}/search?q=${encodeURIComponent(trimmed)}`);
   };
 
   return (
@@ -32,8 +34,8 @@ export function SearchField({ initialQuery = "" }: { initialQuery?: string }) {
         type="text"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
-        placeholder="Search manga or author…"
-        aria-label="Search manga"
+        placeholder={section === "anime" ? "Search anime…" : "Search manga or author…"}
+        aria-label={`Search ${section}`}
         enterKeyHint="search"
         className="min-w-0 flex-1 bg-transparent text-[16px] text-zinc-100 outline-none placeholder:text-zinc-500 sm:text-sm"
       />

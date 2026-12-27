@@ -2,7 +2,9 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
+import { sectionOf } from "@/lib/anime/section";
 import { animateCover } from "./animateCover";
+import { RouteSkeleton as AnimeRouteSkeleton, type SkeletonKind as AnimeSkeletonKind } from "./anime/RouteSkeleton";
 import { RouteSkeleton } from "./RouteSkeleton";
 
 const MAX_VISIBLE_MS = 10_000;
@@ -31,6 +33,13 @@ function skeletonForPath(pathname: string): SkeletonKind {
   if (/^\/manga\/[^/]+\/characters\/?$/.test(pathname)) return "characters";
   if (pathname.startsWith("/manga/")) return "manga";
   return "home";
+}
+
+function animeSkeletonForPath(pathname: string): AnimeSkeletonKind {
+  if (pathname.startsWith("/watch/")) return "watch";
+  const page = /^\/anime\/(browse|search|library)$/.exec(pathname)?.[1];
+  if (page) return page as AnimeSkeletonKind;
+  return pathname === "/anime" ? "home" : "anime";
 }
 
 function currentRoute(): string {
@@ -67,6 +76,8 @@ function NavigationLoaderInner() {
       const href = anchor.getAttribute("href");
       if (!href || href.startsWith("#")) return;
       if (anchor.target && anchor.target !== "_self") return;
+      // Links that switch content in place (episodes on the watch page).
+      if (anchor.hasAttribute("data-in-place")) return;
       if (anchor.hasAttribute("download") || anchor.getAttribute("rel")?.includes("external")) return;
 
       try {
@@ -101,7 +112,9 @@ function NavigationLoaderInner() {
         <div className="h-full w-1/3 bg-red-400" />
       </div>
       <div className="animate-nav-overlay pointer-events-none fixed inset-0 z-[100] overflow-y-auto bg-zinc-950">
-        <RouteSkeleton kind={skeletonForPath(destination)} />
+        {sectionOf(destination) === "anime"
+          ? <AnimeRouteSkeleton kind={animeSkeletonForPath(destination)} />
+          : <RouteSkeleton kind={skeletonForPath(destination)} />}
       </div>
     </>
   );

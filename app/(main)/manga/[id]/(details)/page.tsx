@@ -565,8 +565,6 @@ export default async function MangaPage({ params }: MangaPageProps) {
               <a className="text-sm text-red-400 hover:underline" target="_blank" rel="noreferrer"
                 href={`https://atsu.moe/manga/${encodeURIComponent(atsuId)}`}>Open on Atsu &nearr;</a>
             )}
-            <a className="text-sm text-red-400 hover:underline" target="_blank" rel="noreferrer"
-              href={`/api/mangakakalot?id=${encodeURIComponent(manga.id)}`}>Open on MangaKakalot &nearr;</a>
           </div>
 
           {chapterSource ? (

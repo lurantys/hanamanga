@@ -1,4 +1,5 @@
 import { decodeEntities, sameTitle } from "./title";
+import { TtlCache } from "./ttl-cache";
 
 // The current Keiyoushi MangaKakalot source uses MangaGoku's MangaBox catalog.
 // Its CDN rejects requests without the site as Referer, so the reader loads
@@ -78,9 +79,24 @@ export async function fetchKakalotChapters(slug: string): Promise<KakalotChapter
   return chapters.sort((a, b) => (a.number ?? Infinity) - (b.number ?? Infinity));
 }
 
+// Every page image request needs its chapter's page list. Keep recent lists in
+// memory, so 49 image requests read one parse instead of 49 copies of a 200 KB
+// page, and so a chapter's first burst of requests shares one upstream fetch.
+const pageLists = new TtlCache<{ expires: number; promise: Promise<string[]> }>(300);
+
 /** Upstream image URLs of one chapter, in reading order. */
-export async function fetchKakalotPages(slug: string, chapterSlug: string): Promise<string[]> {
-  if (!SLUG.test(slug) || !KAKALOT_ID.test("kk-" + chapterSlug)) return [];
+export function fetchKakalotPages(slug: string, chapterSlug: string): Promise<string[]> {
+  if (!SLUG.test(slug) || !KAKALOT_ID.test("kk-" + chapterSlug)) return Promise.resolve([]);
+  const key = `${slug}/${chapterSlug}`;
+  const cached = pageLists.get(key);
+  if (cached && cached.expires > Date.now()) return cached.promise;
+  const promise = loadKakalotPages(slug, chapterSlug);
+  pageLists.set(key, { expires: Date.now() + 30 * 60_000, promise });
+  promise.then((pages) => { if (!pages.length) pageLists.delete(key); }, () => pageLists.delete(key));
+  return promise;
+}
+
+async function loadKakalotPages(slug: string, chapterSlug: string): Promise<string[]> {
   const html = await (await request(`/manga/${slug}/${chapterSlug}`, 86400)).text();
   const prefix = `/${slug}/`.toLowerCase();
   const pages: string[] = [];

@@ -101,7 +101,7 @@ async function loadChapter(mangaId: string, chapterId: string, chapterNumber?: n
     : await withDeadline(fetchWeebPages(`https://weebcentral.com/chapters/${chapter.id}`), 15000, "WeebCentral pages");
   if (!images.length) throw new Error("No pages available");
   const pageUrl = (i: number) => alternate.source === "kakalot"
-    ? `/api/kakalot-image/${alternate.kakalotSlug}/${kakalotChapter}/${i}`
+    ? `/api/kakalot-image/${alternate.kakalotSlug}/${kakalotChapter}/${i}.webp`
     : `/api/chapter-image/${chapter.id}/${i}`;
   const href = (item?: AtsuChapter) => item
     ? `/read/${manga.id}/${item.id}` + (item.number != null ? `?chapter=${item.number}` : "")

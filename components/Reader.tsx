@@ -228,6 +228,9 @@ function SectionLabel({ children }: { children: string }) {
 const noopSubscribe = () => () => {};
 /** Webtoon page downloads allowed at once (the first two ship in the HTML). */
 const WEBTOON_IN_FLIGHT = 3;
+/** Webtoon pages queued past and before the one in view. */
+const WEBTOON_AHEAD = 12;
+const WEBTOON_BEHIND = 2;
 /**
  * `router.prefetch` option for a full (not loading-boundary) prefetch. Next
  * types `kind` as its internal PrefetchKind enum, whose FULL value is "full".
@@ -1033,7 +1036,7 @@ export function Reader({
 
   // Webtoon pages load in reading order through a small queue: at most
   // WEBTOON_IN_FLIGHT downloads at once, refilled nearest-first as each page
-  // settles, up to four pages in either direction. Native
+  // settles, up to WEBTOON_AHEAD pages ahead and WEBTOON_BEHIND behind. Native
   // lazy loading started every page within ~1250px at once, so on a phone
   // connection the page in view shared bandwidth with four or five others and
   // sat on its skeleton. Requested pages stay requested (no reload on scroll
@@ -1044,7 +1047,9 @@ export function Reader({
     setSettledPages((prev) => (prev.has(index) ? prev : new Set(prev).add(index)));
   }, []);
   if (mode === "webtoon" && pages.length > 0) {
-    const wanted = pageLoadOrder(currentPage, pages.length);
+    // Fast scrolling outran a four-page window, leaving skeletons below the
+    // page in view; downloads still go nearest-first, three at a time.
+    const wanted = pageLoadOrder(currentPage, pages.length, 1, WEBTOON_AHEAD, WEBTOON_BEHIND);
     let inFlight = 0;
     for (const index of requestedPages) if (!settledPages.has(index)) inFlight++;
     // Until the first page lands, only the two on screen download, so the

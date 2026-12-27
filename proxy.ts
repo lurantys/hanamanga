@@ -4,6 +4,10 @@ import { isBotUserAgent } from "@/lib/bots";
 import { ACCOUNT_MAINTENANCE } from "@/lib/account-status";
 import { ACCESS_COOKIE, animeMode, COOKIE_AGE, isPassValid, MARKER_COOKIE } from "@/lib/anime/access";
 
+const NOT_FOUND_PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Page not found | Hana</title>
+<body style="margin:0;min-height:100dvh;display:grid;place-items:center;background:#09090b;color:#fafafa;font:16px system-ui,sans-serif;text-align:center">
+<main><h1 style="font-size:1.5rem">Page not found</h1><a href="/" style="color:#f87171">Back to Hana</a></main></body></html>`;
+
 /** The anime side is off, open, or behind an invite code. */
 function guardAnime(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
@@ -11,7 +15,8 @@ function guardAnime(request: NextRequest) {
   const mode = animeMode();
   if (mode === "off") {
     if (isApi) return NextResponse.json({ error: "Not found" }, { status: 404 });
-    return NextResponse.rewrite(new URL("/not-available", request.url), { status: 404 });
+    // Not a rewrite: behind the HTTPS proxy Next would fetch it as an external site and fail.
+    return new NextResponse(NOT_FOUND_PAGE, { status: 404, headers: { "Content-Type": "text/html; charset=utf-8" } });
   }
   // Media links are signed, and may be on a hostname that doesn't get the cookie.
   if (pathname === "/api/anime/hls") {

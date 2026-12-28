@@ -43,6 +43,8 @@ export type SyncSummary = {
 
 const ANILIST_API = "https://graphql.anilist.co";
 const MAL_API = "https://api.myanimelist.net/v2";
+/** MAL is off, saved logins included, until its app keys are set on the server. */
+export const malEnabled = () => Boolean(process.env.MAL_CLIENT_ID && process.env.MAL_CLIENT_SECRET);
 const MAL_TOKEN_URL = "https://myanimelist.net/v1/oauth2/token";
 
 const MAL_TO_ANILIST_STATUS: Record<string, string> = {
@@ -939,7 +941,7 @@ async function syncProvidersUnserialized(userId: string): Promise<SyncSummary> {
 
   for (const provider of ["anilist", "mal"] as const) {
     const row = (data ?? []).find((r: OAuthRow) => r.provider === provider) ?? null;
-    if (!row) continue;
+    if (!row || (provider === "mal" && !malEnabled())) continue;
     try {
       results.push(await syncProvider(userId, provider, row, syncedAt));
     } catch (error) {

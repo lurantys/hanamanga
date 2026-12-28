@@ -1,5 +1,5 @@
 import { aniListWaitMs, assertNotRateLimited, fetchAniListViewerId, noteRateLimit } from "@/lib/anilist";
-import { getMalAccessToken, type OAuthRow, type ProviderSyncResult } from "@/lib/provider-sync";
+import { getMalAccessToken, malEnabled, type OAuthRow, type ProviderSyncResult } from "@/lib/provider-sync";
 import { createClient } from "@/lib/supabase/server";
 import { SLIM_FIELDS, toAnime, type RawAnime } from "./anilist";
 import type { WatchStatus } from "./storage";
@@ -288,7 +288,7 @@ async function syncAll(userId: string): Promise<ProviderSyncResult[]> {
   // AniList first, so MAL follows it when both changed.
   for (const provider of ["anilist", "mal"] as const) {
     const account = accounts.find((row) => row.provider === provider);
-    if (!account) continue;
+    if (!account || (provider === "mal" && !malEnabled())) continue;
     const result: ProviderSyncResult = { provider, additions: 0, progressUpdates: 0, statusUpdates: 0, pulled: 0, removed: 0 };
     results.push(result);
     try {

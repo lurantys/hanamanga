@@ -240,7 +240,7 @@ async function providers() {
   const lists = { anilist: new Map(), mal: new Map() };
   const saves = [];
   const media = (id) => ({ id, idMal: id + 1000, title: { english: `Show ${id}` }, episodes: 12, format: 'TV', genres: [], status: 'FINISHED' });
-  let down = false;
+  let down = false, malOn = false;
   const reply = (body, status = 200) => new Response(JSON.stringify(body), { status });
   const fetch = async (url, init = {}) => {
     if (down) return reply({}, 500);
@@ -267,7 +267,7 @@ async function providers() {
   const load = loader({
     '@/lib/supabase/server': { createClient: async () => client() },
     '@/lib/anilist': { aniListWaitMs: () => 0, assertNotRateLimited() {}, noteRateLimit() {}, fetchAniListViewerId: async () => 1 },
-    '@/lib/provider-sync': { getMalAccessToken: async () => 'token' },
+    '@/lib/provider-sync': { getMalAccessToken: async () => 'token', malEnabled: () => malOn },
     '@/lib/stable-cache': { stableCache: (fn) => fn },
   }, { fetch, console: { ...console, error() {} } });
   const { syncAnimeProviders, combineResults } = load('lib/anime/provider-sync.ts');
@@ -308,6 +308,9 @@ async function providers() {
   saves.length = 0;
   db.hana_oauth.push({ user_id: 'cat', provider: 'mal', access_token: 't' });
   lists.mal.set(1006, { status: 'on_hold', progress: 3 });
+  assert.deepEqual((await syncAnimeProviders('cat')).map((r) => r.provider), ['anilist'], 'MAL is skipped while it is off');
+  assert.deepEqual(saves, []);
+  malOn = true;
   await syncAnimeProviders('cat');
   assert.deepEqual(saves.map(([, id, status]) => [id, status]).sort(), [[1001, 'completed'], [1002, 'completed'], [1003, 'completed']]);
   assert.equal(row(6).library_status, 'watching');

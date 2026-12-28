@@ -339,7 +339,7 @@ export default function AccountContent() {
         );
       } else {
         setSyncResult(
-          "Library, progress, and connected services (AniList/MAL) synced.",
+          "Library, progress, and connected lists synced.",
         );
       }
       setRefreshKey((key) => key + 1);

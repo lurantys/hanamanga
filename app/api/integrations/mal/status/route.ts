@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { malEnabled } from "@/lib/provider-sync";
 
 export async function GET() {
   const supabase = await createClient();
@@ -19,8 +20,8 @@ export async function GET() {
     .maybeSingle();
 
   return NextResponse.json({
-    connected: Boolean(data?.access_token),
-    configured: Boolean(process.env.MAL_CLIENT_ID && process.env.MAL_CLIENT_SECRET),
+    connected: malEnabled() && Boolean(data?.access_token),
+    configured: malEnabled(),
     syncedAt: data?.synced_at ?? null,
   });
 }

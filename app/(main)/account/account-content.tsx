@@ -107,6 +107,9 @@ function useIntegrationStatus(
   return state;
 }
 
+/** The service no longer accepts the saved login; only signing in there again fixes it. */
+const loginRejected = (error?: string) => /invalid token|\b401\b/i.test(error ?? "");
+
 function timeAgo(iso: string, now = Date.now()): string {
   const diff = now - new Date(iso).getTime();
   const minutes = Math.floor(diff / 60000);
@@ -313,12 +316,15 @@ export default function AccountContent() {
         const anilistError = providers.find(
           (p) => p.provider === "anilist" && p.error,
         )?.error;
+        const rejected = errors.filter((p) => loginRejected(p.error)).map((p) => (p.provider === "mal" ? "MyAnimeList" : "AniList"));
         const isDown = anilistError
           ? /temporarily disabled|severe stability issues/i.test(anilistError)
           : false;
         setSyncResult(
           isDown
             ? "AniList is temporarily down due to stability issues. Your local library is safe — sync will work again once AniList is back."
+            : rejected.length === errors.length
+            ? `Synced, but your ${rejected.join(" and ")} login has expired. Reconnect under Connected lists.`
             : `Synced, but ${errors
                 .map((p) =>
                   `${p.provider === "mal" ? "MAL" : "AniList"} failed: ${p.error}`,
@@ -628,6 +634,7 @@ export default function AccountContent() {
                   {...config}
                   description={`Sync your ${animeUnlocked ? "manga and anime lists" : "manga list"} both ways.`}
                   state={config.provider === "anilist" ? anilist : mal}
+                  rejected={loginRejected(lastSummary?.providers.find((p) => p.provider === config.provider)?.error)}
                   now={now}
                 />
               ))}
@@ -934,6 +941,7 @@ function IntegrationRow({
   href,
   tileClass,
   state,
+  rejected,
   now,
 }: {
   provider: ProviderId;
@@ -942,6 +950,7 @@ function IntegrationRow({
   href: string;
   tileClass: string;
   state: IntegrationState;
+  rejected: boolean;
   now: number;
 }) {
   return (
@@ -965,7 +974,7 @@ function IntegrationRow({
 
       {state.status === "checking" ? (
         <LoadingIcon className="h-8 w-8 shrink-0" />
-      ) : state.status === "connected" ? (
+      ) : state.status === "connected" && !rejected ? (
         <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300 ring-1 ring-inset ring-emerald-500/20">
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
           Connected
@@ -979,7 +988,7 @@ function IntegrationRow({
           href={href}
           className="inline-flex shrink-0 items-center justify-center rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold text-zinc-950 transition-colors hover:bg-white/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
         >
-          Connect
+          {rejected ? "Reconnect" : "Connect"}
         </a>
       )}
     </div>

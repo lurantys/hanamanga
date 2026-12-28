@@ -75,6 +75,18 @@ const readerMatcher = new RegExp(`^(?:${config.matcher.find((m) => m.source === 
   assert.equal((await visit('/api/anime/stream?id=al:1')).status, 401);
   assert.equal((await visit('/anime', `${access.ACCESS_COOKIE}=forged`)).status, 307);
   assert.equal((await visit('/anime', `${access.ACCESS_COOKIE}=${access.accessPass()}`)).status, 200);
+  // A new code signs devices out, unless their old pass is kept. The old code itself stops working.
+  const oldPass = access.accessPass();
+  process.env.ANIME_ACCESS_CODE = 'another-long-code';
+  assert.equal((await visit('/anime', `${access.ACCESS_COOKIE}=${oldPass}`)).status, 307);
+  process.env.ANIME_KEPT_PASSES = `other, ${oldPass}`;
+  assert.equal((await visit('/anime', `${access.ACCESS_COOKIE}=${oldPass}`)).status, 200);
+  assert.equal((await visit('/anime', `${access.ACCESS_COOKIE}=${access.accessPass()}`)).status, 200);
+  assert.equal((await visit('/anime', `${access.ACCESS_COOKIE}=forged`)).status, 307);
+  assert.equal((await visit('/anime', `${access.ACCESS_COOKIE}=`)).status, 307);
+  assert.equal(access.isCodeValid('a-long-enough-code'), false);
+  delete process.env.ANIME_KEPT_PASSES;
+  process.env.ANIME_ACCESS_CODE = 'a-long-enough-code';
   const shared = await proxy(new NextRequest('https://hana.example/watch/al:1?episode=2', { headers: { 'user-agent': 'Discordbot/2.0' } }));
   assert.equal(shared.headers.get('location'), 'https://hana.example/share?path=%2Fwatch%2Fal%3A1%3Fepisode%3D2', 'previews get the card, not the invite page');
   const bannedApi = await proxy(new NextRequest('https://hana.example/api/anime/stream?id=al:1', { headers: { 'user-agent': 'Discordbot/2.0' } }));

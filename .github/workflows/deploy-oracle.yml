@@ -28,6 +28,7 @@ jobs:
           HOST: ${{ secrets.ORACLE_HOST }}
           KNOWN_HOSTS: ${{ secrets.ORACLE_KNOWN_HOSTS }}
           ANIME_ACCESS_CODE: ${{ secrets.ANIME_ACCESS_CODE }}
+          ANIME_KEPT_PASSES: ${{ secrets.ANIME_KEPT_PASSES }}
           ANIME_MEDIA_ORIGIN: ${{ secrets.ANIME_MEDIA_ORIGIN }}
           TMDB_ACCESS_TOKEN: ${{ secrets.TMDB_ACCESS_TOKEN }}
         run: |
@@ -41,6 +42,7 @@ jobs:
             if [ -n "$ANIME_ACCESS_CODE" ]; then
               printf 'ANIME_ACCESS_CODE=%s\nANIME_MEDIA_ORIGIN=%s\n' "$ANIME_ACCESS_CODE" "$ANIME_MEDIA_ORIGIN"
             fi
+            if [ -n "$ANIME_KEPT_PASSES" ]; then printf 'ANIME_KEPT_PASSES=%s\n' "$ANIME_KEPT_PASSES"; fi
             if [ -n "$TMDB_ACCESS_TOKEN" ]; then printf 'TMDB_ACCESS_TOKEN=%s\n' "$TMDB_ACCESS_TOKEN"; fi
           } | ssh -i ~/.ssh/deploy_key "ubuntu@$HOST" '
             set -eu; umask 077; cd /srv/hana; f=.env.production.local; touch "$f"

@@ -30,9 +30,10 @@ const equal = (a: string, b: string) => {
 };
 const digest = (key: string, value: string) => createHmac("sha256", key).update(value).digest("base64url");
 
-/** Changing the code signs everyone out. */
+/** Changing the code signs everyone out, except devices whose pass is in ANIME_KEPT_PASSES (comma-separated). */
 export const accessPass = () => digest(code(), "hana-anime-pass");
-export const isPassValid = (pass: string | undefined) => Boolean(pass) && equal(pass!, accessPass());
+const keptPasses = () => (process.env.ANIME_KEPT_PASSES ?? "").split(",").map((pass) => pass.trim()).filter(Boolean);
+export const isPassValid = (pass: string | undefined) => Boolean(pass) && [accessPass(), ...keptPasses()].some((valid) => equal(pass!, valid));
 export const isCodeValid = (value: string) => equal(digest("compare", value.trim()), digest("compare", code()));
 
 /* ---------- signed media links ---------- */

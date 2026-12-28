@@ -9,7 +9,7 @@ It is **off in production** unless one of these is set at runtime:
 
 | Variable | Effect |
 |---|---|
-| `ANIME_ACCESS_CODE` | On, for people with the code (12+ characters). Changing it signs everyone out. |
+| `ANIME_ACCESS_CODE` | On, for people with the code (12+ characters). Changing it signs everyone out, except passes in `ANIME_KEPT_PASSES`. |
 | `ANIME_OPEN=1` | On for everyone. Only for running a production build on your own machine. |
 | `ANIME_MEDIA_ORIGIN` | Hostname for video, e.g. `https://watch.hanamanga.online`. |
 

@@ -1,9 +1,9 @@
 import { aniListWaitMs } from "@/lib/anilist";
-import { fetchAnimeById, fetchAnimeList as fetchAniListList, searchAnime } from "./anilist";
+import { fetchAnimeById, fetchAnimeList as fetchAniListList, fetchStudioAnime, searchAnime } from "./anilist";
 import { fetchTmdbList, tmdbCanList, withBackdrop, type ListOptions } from "./tmdb";
 import type { Anime, AnimeListResult } from "./types";
 
-export { searchAnime, withBackdrop };
+export { fetchStudioAnime, searchAnime, withBackdrop };
 
 /** TMDB fills the big lists and AniList the rest. Each covers for the other. */
 export async function fetchAnimeList(opts: ListOptions = {}): Promise<AnimeListResult> {
@@ -31,6 +31,11 @@ export { getThisSeason } from "./anilist";
 export function parseAnimeKey(key: string): number | null {
   const m = /^(?:al[:/])?(\d+)$/.exec(decodeURIComponent(key));
   return m ? Number(m[1]) : null;
+}
+
+/** Studio id from a link's `studio` parameter. */
+export function parseStudioId(value: string | null | undefined): number | null {
+  return /^[1-9]\d{0,8}$/.test(value ?? "") ? Number(value) : null;
 }
 
 export async function fetchAnimeByKey(key: string): Promise<Anime | null> {

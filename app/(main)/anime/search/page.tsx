@@ -6,7 +6,7 @@ import { AnimeGrid } from "@/components/anime/AnimeGrid";
 import { EmptyState } from "@/components/EmptyState";
 import { RouteSkeleton } from "@/components/anime/RouteSkeleton";
 import { SearchField } from "@/components/SearchField";
-import { searchAnime } from "@/lib/anime/catalog";
+import { fetchStudioAnime, parseStudioId, searchAnime } from "@/lib/anime/catalog";
 import { animeMetadata, animePageMetadata } from "@/lib/anime/metadata";
 import { slimAnime } from "@/lib/anime/types";
 import { pathWith } from "@/lib/share/metadata";
@@ -15,8 +15,16 @@ import { ctaPrimary, ctaSecondary } from "@/lib/ui";
 
 type Params = Record<string, string | string[] | undefined>;
 
+const one = (value: string | string[] | undefined) => ((Array.isArray(value) ? value[0] : value) ?? "").trim();
+
 export async function generateMetadata({ searchParams }: { searchParams: Promise<Params> }): Promise<Metadata> {
-  const path = pathWith("/anime/search", await searchParams, ["q"]);
+  const params = await searchParams;
+  const studio = parseStudioId(one(params.studio));
+  if (studio) {
+    const name = (await fetchStudioAnime(studio).catch(() => null))?.name;
+    if (name) return animeMetadata(`/anime/search?studio=${studio}`, `${name} | Hana`, `Anime by ${name} on Hana.`);
+  }
+  const path = pathWith("/anime/search", params, ["q"]);
   const target = shareTarget(path);
   return target.kind === "anime-results"
     ? animeMetadata(path, `${target.query} | Hana`, `Anime matching ${target.query} on Hana.`)
@@ -24,12 +32,38 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
 }
 
 export default async function SearchPage({ searchParams }: { searchParams: Promise<Params> }) {
-  const { q } = await searchParams;
-  const query = ((Array.isArray(q) ? q[0] : q) ?? "").trim();
+  const params = await searchParams;
+  const query = one(params.q);
+  const studio = parseStudioId(one(params.studio));
   return (
-    <Suspense key={query} fallback={<RouteSkeleton kind="search" />}>
-      <SearchContent query={query} />
+    <Suspense key={studio ? `studio:${studio}` : query} fallback={<RouteSkeleton kind="search" />}>
+      {studio ? <StudioContent id={studio} /> : <SearchContent query={query} />}
     </Suspense>
+  );
+}
+
+const EMPTY_ACTION = <><Link href="/anime" className={ctaPrimary}>Back to Home</Link><Link href="/anime/browse" className={ctaSecondary}>Browse</Link></>;
+
+async function StudioContent({ id }: { id: number }) {
+  const result = await fetchStudioAnime(id).catch(() => null);
+  return (
+    <main className="bg-zinc-950 pb-8 lg:pb-24">
+      <div className="mx-auto max-w-7xl px-5 pt-header md:px-10">
+        <h1 className="mb-1 text-2xl font-extrabold tracking-tight text-white md:text-3xl">{result?.name ?? "Studio"}</h1>
+        <div className="mb-6 mt-4 lg:hidden"><SearchField /></div>
+        <AnimeGrid
+          endpoint={`/api/anime/search?studio=${id}`}
+          initial={result?.data.map(slimAnime) ?? []}
+          total={result?.total ?? 0}
+          totalKnown={false}
+          errored={!result}
+          summary="Anime by this studio · Most popular first"
+          emptyTitle="No anime found for this studio"
+          emptyDescription="It may not have any titles in the Hana catalog yet."
+          emptyAction={EMPTY_ACTION}
+        />
+      </div>
+    </main>
   );
 }
 
@@ -64,7 +98,7 @@ async function SearchContent({ query }: { query: string }) {
           summary={<>{result?.total === 1 ? "result" : "results"} for <span className="font-semibold text-zinc-200">“{query}”</span></>}
           emptyTitle={`Nothing found for “${query}”`}
           emptyDescription="Try a different title, or check your spelling."
-          emptyAction={<><Link href="/anime" className={ctaPrimary}>Back to Home</Link><Link href="/anime/browse" className={ctaSecondary}>Browse</Link></>}
+          emptyAction={EMPTY_ACTION}
         />
       </div>
     </main>

@@ -78,6 +78,7 @@ const MEDIA_QUERY = /* GraphQL */ `
   query AnimeMedia($id: Int) {
     Media(id: $id, type: ANIME) {
       ${ANIME_FIELDS}
+      studios(isMain: true) { nodes { id } }
       characters(sort: ROLE, perPage: 24) {
         edges {
           role
@@ -162,7 +163,7 @@ type Raw = {
   season?: string | null; seasonYear?: number | null; format?: string | null; source?: string | null;
   startDate?: { year?: number | null; month?: number | null; day?: number | null } | null;
   trailer?: { id?: string | null; site?: string | null } | null;
-  studios?: { nodes?: { name?: string | null }[] | null } | null;
+  studios?: { nodes?: { id?: number | null; name?: string | null }[] | null } | null;
   externalLinks?: { site?: string | null; url?: string | null; type?: string | null; color?: string | null; icon?: string | null }[] | null;
   streamingEpisodes?: { title?: string | null; thumbnail?: string | null; url?: string | null; site?: string | null }[] | null;
   characters?: { edges?: { role?: string | null; node?: { id?: number | null; name?: { full?: string | null } | null; image?: { large?: string | null } | null } | null; voiceActors?: { name?: { full?: string | null } | null }[] | null }[] | null } | null;
@@ -200,6 +201,7 @@ export function toAnime(m: Raw): Anime {
     format: m.format,
     source: m.source,
     studio: m.studios?.nodes?.[0]?.name ?? null,
+    studioId: m.studios?.nodes?.[0]?.id ?? null,
     trailerId: m.trailer?.id,
     trailerSite: m.trailer?.site,
     externalLinks: (m.externalLinks ?? []).filter((l) => l.site && l.url)
@@ -270,6 +272,38 @@ export async function searchAnime(q: string, perPage = 24, page = 1): Promise<An
     page, perPage, search: q.trim(), sort: ["SEARCH_MATCH", "POPULARITY_DESC"], isAdult: false,
   });
   return { data: (data.Page?.media ?? []).map(toAnime), total: data.Page?.pageInfo?.total ?? 0, page, perPage };
+}
+
+const STUDIO_QUERY = /* GraphQL */ `
+  query StudioAnime($id: Int, $page: Int, $perPage: Int) {
+    Studio(id: $id) {
+      name
+      media(isMain: true, sort: [POPULARITY_DESC], page: $page, perPage: $perPage) {
+        pageInfo { hasNextPage }
+        nodes { isAdult ${SLIM_FIELDS} }
+      }
+    }
+  }
+`;
+
+/**
+ * Everything a studio made as the main studio, most popular first. AniList's
+ * own total is wrong here, so `total` only says whether another page follows.
+ * An unknown studio has no name.
+ */
+export async function fetchStudioAnime(id: number, page = 1): Promise<AnimeListResult & { name: string | null }> {
+  // The most AniList returns per page of a studio.
+  const perPage = 25;
+  type Studio = { name?: string | null; media?: { pageInfo?: { hasNextPage?: boolean | null } | null; nodes?: Raw[] | null } | null };
+  const studio = await gql<{ Studio?: Studio | null }>(STUDIO_QUERY, { id, page, perPage })
+    .then((data) => data.Studio)
+    .catch((error) => {
+      if (error instanceof Error && /not found/i.test(error.message)) return null;
+      throw error;
+    });
+  const data = (studio?.media?.nodes ?? []).filter((media) => !media.isAdult).map(toAnime);
+  const total = studio?.media?.pageInfo?.hasNextPage ? page * perPage + 1 : 0;
+  return { name: studio?.name ?? null, data, total, page, perPage };
 }
 
 export async function fetchAnimeById(id: number): Promise<Anime | null> {

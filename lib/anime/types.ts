@@ -24,6 +24,8 @@ export type Anime = {
   format?: string | null; // TV, TV_SHORT, MOVIE, SPECIAL, OVA, ONA, MUSIC
   source?: string | null;
   studio?: string | null;
+  /** AniList studio id. Only set on a title's own page. */
+  studioId?: number | null;
   trailerId?: string | null;
   trailerSite?: string | null;
   externalLinks?: ExternalLink[];

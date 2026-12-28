@@ -19,13 +19,15 @@ type AnimeGridProps = {
   errored: boolean;
   /** Text after the count, e.g. "titles · Popular". */
   summary: ReactNode;
+  /** False when `total` only says whether more follows: the count shows once all are loaded. */
+  totalKnown?: boolean;
   emptyTitle: string;
   emptyDescription: string;
   emptyAction?: ReactNode;
 };
 
 /** Infinite grid shared by Browse and Search. */
-export function AnimeGrid({ endpoint, initial, total, errored, summary, emptyTitle, emptyDescription, emptyAction }: AnimeGridProps) {
+export function AnimeGrid({ endpoint, initial, total, errored, summary, totalKnown = true, emptyTitle, emptyDescription, emptyAction }: AnimeGridProps) {
   const [items, setItems] = useState(initial);
   const [page, setPage] = useState(1);
   const [resultTotal, setResultTotal] = useState(total);
@@ -116,7 +118,7 @@ export function AnimeGrid({ endpoint, initial, total, errored, summary, emptyTit
 
   return (
     <>
-      <p className="mb-5 text-sm text-zinc-400">{resultTotal.toLocaleString("en-US")} {summary}</p>
+      <p className="mb-5 text-sm text-zinc-400">{totalKnown ? `${resultTotal.toLocaleString("en-US")} ` : !hasMore && `${items.length.toLocaleString("en-US")} titles · `}{summary}</p>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
         {items.map((anime) => <AnimeCard key={anime.key} anime={anime} className="w-full!" />)}
       </div>

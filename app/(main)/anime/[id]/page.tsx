@@ -16,7 +16,7 @@ import { fetchAnimeByKey, withBackdrop } from "@/lib/anime/catalog";
 import { ANIME_NOT_FOUND, animeMetadata } from "@/lib/anime/metadata";
 import { ratingBadgeClass, ratingTextClass, ratingTier } from "@/lib/rating";
 import { getEpisodes } from "@/lib/anime/stream";
-import { cleanDescription, formatLabel, rating10, slimAnime, statusLabel, truncate, type Anime, type ExternalLink } from "@/lib/anime/types";
+import { cleanDescription, formatLabel, isMovie, rating10, slimAnime, statusLabel, truncate, type Anime, type ExternalLink } from "@/lib/anime/types";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -37,22 +37,23 @@ const CHIP = "rounded-full border border-white/10 bg-zinc-800/60 font-medium tex
 
 async function Episodes({ anime }: { anime: Anime }) {
   const episodes = await getEpisodes(anime);
+  const movie = isMovie(anime);
   return (
     <>
       <div className="mb-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 className="text-xl font-bold tracking-tight text-white">Episodes</h2>
-        {episodes.length > 0 && (
+        <h2 className="text-xl font-bold tracking-tight text-white">{movie ? "Movie" : "Episodes"}</h2>
+        {!movie && episodes.length > 0 && (
           <span className="text-sm text-zinc-500">
             {episodes.length.toLocaleString("en-US")} {episodes.length === 1 ? "episode" : "episodes"}
           </span>
         )}
       </div>
       {episodes.length ? (
-        <EpisodeList animeKey={anime.key} coverUrl={anime.bannerUrl ?? anime.coverUrl} episodes={episodes} />
+        <EpisodeList animeKey={anime.key} coverUrl={anime.bannerUrl ?? anime.coverUrl} episodes={episodes} movie={movie} />
       ) : (
         <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 px-6 py-12 text-center">
           <p className="text-sm text-zinc-400">
-            {anime.status === "NOT_YET_RELEASED" ? "This one hasn’t aired yet." : "No episodes listed yet."}
+            {anime.status === "NOT_YET_RELEASED" ? "This one hasn’t aired yet." : movie ? "This movie isn’t available yet." : "No episodes listed yet."}
           </p>
         </div>
       )}
@@ -60,12 +61,12 @@ async function Episodes({ anime }: { anime: Anime }) {
   );
 }
 
-function EpisodesLoading() {
+function EpisodesLoading({ movie }: { movie: boolean }) {
   return (
-    <div aria-label="Loading episodes" aria-busy="true">
-      <h2 className="mb-5 text-xl font-bold tracking-tight text-white">Episodes</h2>
+    <div aria-label={movie ? "Loading movie" : "Loading episodes"} aria-busy="true">
+      <h2 className="mb-5 text-xl font-bold tracking-tight text-white">{movie ? "Movie" : "Episodes"}</h2>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {Array.from({ length: 6 }, (_, i) => <div key={i} className="aspect-video rounded-xl bg-zinc-800/80 motion-safe:animate-pulse" />)}
+        {Array.from({ length: movie ? 1 : 6 }, (_, i) => <div key={i} className="aspect-video rounded-xl bg-zinc-800/80 motion-safe:animate-pulse" />)}
       </div>
     </div>
   );
@@ -132,7 +133,7 @@ export default async function AnimePage({ params }: Props) {
             ))}
           </div>
           <div className="mt-5 flex flex-wrap justify-center gap-3">
-            <WatchCta animeKey={anime.key} />
+            <WatchCta anime={card} />
             <LibraryButton anime={card} />
           </div>
         </div>
@@ -169,7 +170,7 @@ export default async function AnimePage({ params }: Props) {
               <span className="text-sm text-zinc-400">{facts.join(" · ")}</span>
             </div>
             <div className="flex flex-wrap gap-3">
-              <WatchCta animeKey={anime.key} />
+              <WatchCta anime={card} />
               <LibraryButton anime={card} />
             </div>
             <div className="border-t border-white/[0.06]" />
@@ -184,7 +185,7 @@ export default async function AnimePage({ params }: Props) {
       </div>
 
       <div className="relative z-10 mx-auto mt-12 max-w-5xl px-5 md:px-10">
-        <section aria-label="Episodes"><Suspense fallback={<EpisodesLoading />}><Episodes anime={anime} /></Suspense></section>
+        <section aria-label={isMovie(anime) ? "Movie" : "Episodes"}><Suspense fallback={<EpisodesLoading movie={isMovie(anime)} />}><Episodes anime={anime} /></Suspense></section>
 
         {!!anime.characters?.length && (
           <section aria-label="Characters" className="mt-14">

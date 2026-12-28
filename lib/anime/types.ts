@@ -69,9 +69,17 @@ export function formatLabel(format?: string | null): string | null {
   return labels[format] ?? format;
 }
 
+type Formatted = Pick<Anime, "format" | "episodes">;
+
+/** One full-length film. The few movies released in several parts still list them as episodes. */
+export const isMovie = (anime: Formatted) => anime.format === "MOVIE" && (anime.episodes ?? 1) <= 1;
+
+/** "Episode 5", or "Movie" for a film. */
+export const episodeLabel = (anime: Formatted, episode: number) => isMovie(anime) ? "Movie" : `Episode ${episode}`;
+
 /** "Frieren, Episode 5". A movie is just its title. */
-export const watchTitle = (anime: Pick<Anime, "title" | "format">, episode: number) =>
-  anime.format === "MOVIE" ? anime.title : `${anime.title}, Episode ${episode}`;
+export const watchTitle = (anime: Pick<Anime, "title"> & Formatted, episode: number) =>
+  isMovie(anime) ? anime.title : `${anime.title}, Episode ${episode}`;
 
 export type AnimeListResult = { data: Anime[]; total: number; page: number; perPage: number };
 

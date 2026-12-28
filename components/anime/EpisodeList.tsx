@@ -21,7 +21,7 @@ export function formatAirDate(date?: string | null): string | null {
     : parsed.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 }
 
-export function EpisodeList({ animeKey, coverUrl, episodes }: { animeKey: string; coverUrl?: string | null; episodes: EpisodeInfo[] }) {
+export function EpisodeList({ animeKey, coverUrl, episodes, movie = false }: { animeKey: string; coverUrl?: string | null; episodes: EpisodeInfo[]; movie?: boolean }) {
   const [order, setOrder] = useState<"oldest" | "newest">("oldest");
   const [range, setRange] = useState("0");
   const [revealed, setRevealed] = useState(BATCH);
@@ -54,7 +54,7 @@ export function EpisodeList({ animeKey, coverUrl, episodes }: { animeKey: string
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
+      {!movie && <div className="flex flex-wrap items-center gap-3">
         <Segments className="flex rounded-full border border-white/10 bg-zinc-900/60 p-1">
           {(["oldest", "newest"] as const).map((value) => (
             <button
@@ -80,7 +80,7 @@ export function EpisodeList({ animeKey, coverUrl, episodes }: { animeKey: string
         >
           {allWatched ? "Mark all unwatched" : "Mark all watched"}
         </button>
-      </div>
+      </div>}
 
       <ol key={`${order}-${range}`} className="collection-reveal grid grid-cols-1 gap-x-4 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
         {visible.map((episode) => {
@@ -113,9 +113,9 @@ export function EpisodeList({ animeKey, coverUrl, episodes }: { animeKey: string
                       <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5" aria-hidden><path d="M8 5.14v14l11-7z" /></svg>
                     </span>
                   </span>
-                  <span className="absolute bottom-2 left-2 rounded-md bg-zinc-950/80 px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-white ring-1 ring-white/15">
+                  {!movie && <span className="absolute bottom-2 left-2 rounded-md bg-zinc-950/80 px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-white ring-1 ring-white/15">
                     {episode.number}
-                  </span>
+                  </span>}
                   {episode.filler && (
                     <span className="absolute left-2 top-2 rounded-md bg-zinc-950/80 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-300 ring-1 ring-white/15">Filler</span>
                   )}
@@ -130,13 +130,13 @@ export function EpisodeList({ animeKey, coverUrl, episodes }: { animeKey: string
                     {episode.title || `Episode ${episode.number}`}
                   </p>
                   {meta && <p className="mt-0.5 text-xs text-zinc-500">{meta}</p>}
-                  {episode.synopsis && <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-zinc-500">{episode.synopsis}</p>}
+                  {!movie && episode.synopsis && <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-zinc-500">{episode.synopsis}</p>}
                 </div>
               </Link>
               <button
                 type="button"
                 aria-pressed={done}
-                aria-label={done ? `Mark episode ${episode.number} as unwatched` : `Mark episode ${episode.number} as watched`}
+                aria-label={`Mark ${movie ? "movie" : `episode ${episode.number}`} as ${done ? "unwatched" : "watched"}`}
                 title={done ? "Mark as unwatched" : "Mark as watched"}
                 onClick={() => setEpisodesWatched(animeKey, [episode.number], !done)}
                 className={`absolute left-[6.75rem] top-1.5 flex h-7 w-7 items-center justify-center rounded-full border shadow-lg sm:left-auto sm:right-2 sm:top-2 ${focusRing} ${

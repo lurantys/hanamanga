@@ -9,7 +9,7 @@ import {
   subscribe, watchHref, type ProgressEntry, type WatchStatus,
 } from "@/lib/anime/storage";
 import { ratingTextClass, ratingTier } from "@/lib/rating";
-import { rating10, type Anime } from "@/lib/anime/types";
+import { episodeLabel, rating10, type Anime } from "@/lib/anime/types";
 import { ctaPrimary, ctaSecondary, focusRing } from "@/lib/ui";
 import { useHydrated } from "@/lib/anime/use-hydrated";
 import { AnimeCard } from "./AnimeCard";
@@ -222,7 +222,7 @@ function Meta({ item: { anime, status, progress } }: { item: Item }) {
   return (
     <div className="mt-1 flex min-w-0 items-center gap-1.5 text-xs">
       {rating > 0 && <span className={`inline-flex shrink-0 items-center gap-1 font-semibold ${tone}`}><StarRating className={tone} />{rating.toFixed(1)}</span>}
-      <span className="truncate text-zinc-500">{progress ? `Episode ${progress.episode}` : STATUS_LABEL[status]}</span>
+      <span className="truncate text-zinc-500">{progress ? episodeLabel(anime, progress.episode) : STATUS_LABEL[status]}</span>
     </div>
   );
 }

@@ -17,7 +17,7 @@ import { fetchAniSkips } from "./aniskip";
 import { fetchAnimeByKey, parseAnimeKey } from "./catalog";
 import { getMiruroEpisodes, getMiruroPlayback, resolveMiruroId, type MiruroStream } from "./miruro";
 import { flowerFor } from "./servers";
-import type { Anime, EpisodeInfo, SkipSegment } from "./types";
+import { isMovie, type Anime, type EpisodeInfo, type SkipSegment } from "./types";
 
 export type SubtitleTrack = { id: string; url: string; label: string; lang: string };
 export type StreamSource = {
@@ -196,8 +196,11 @@ export async function getEpisodes(anime: Anime): Promise<EpisodeInfo[]> {
     const count = anime.episodes ?? catalog.size;
     episodes = Array.from({ length: count }, (_, i) => ({ number: i + 1 }));
   }
+  // Sources list a film as "Episode 1": call it by its own name.
+  const movie = isMovie(anime);
+  if (movie) episodes = episodes.slice(0, 1);
   return episodes.map((e) => {
     const extra = catalog.get(e.number);
-    return { ...e, title: e.title || extra?.title || null, thumbnailUrl: e.thumbnailUrl || extra?.thumbnailUrl || null };
+    return { ...e, title: movie ? anime.title : e.title || extra?.title || null, thumbnailUrl: e.thumbnailUrl || extra?.thumbnailUrl || null };
   });
 }

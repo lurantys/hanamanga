@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { setPrefs, usePrefs } from "@/lib/anime/player-prefs";
 import type { Playback } from "@/lib/anime/stream";
 import type { Anime, EpisodeInfo } from "@/lib/anime/types";
-import { formatLabel, statusLabel, watchTitle } from "@/lib/anime/types";
+import { formatLabel, isMovie, statusLabel, watchTitle } from "@/lib/anime/types";
 import { focusRing } from "@/lib/ui";
 import { HeaderNav } from "@/components/HeaderNav";
 import { SectionToggle } from "@/components/SectionToggle";
@@ -35,7 +35,10 @@ export function WatchExperience({ anime, episodes }: { anime: Anime; episodes: E
   const prev = episodes[index - 1]?.number ?? null;
   const next = episodes[index + 1] ?? null;
 
-  const [theater, setTheater] = useState(false);
+  const movie = isMovie(anime);
+  const [theaterOn, setTheater] = useState(false);
+  // A movie has no episode list to make room for.
+  const theater = movie || theaterOn;
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
   const [failed, setFailed] = useState<{ key: string; ids: string[] }>({ key: "", ids: [] });
@@ -102,7 +105,7 @@ export function WatchExperience({ anime, episodes }: { anime: Anime; episodes: E
   );
 
   return (
-    <div className="bg-zinc-950">
+    <div className="overflow-x-clip bg-zinc-950">
       {/* Phones only: wide screens keep the site header, opened into a bar */}
       <header className="sticky top-0 z-30 border-b border-white/10 bg-zinc-950 pt-[env(safe-area-inset-top)] md:bg-zinc-950/70 md:backdrop-blur-xl lg:hidden">
         <div className="flex h-[60px] items-center gap-3 px-3 sm:gap-6 sm:px-5">
@@ -130,11 +133,11 @@ export function WatchExperience({ anime, episodes }: { anime: Anime; episodes: E
               <div key={episode.number} className="collection-reveal min-w-0 flex-1 basis-80">
                 <p className="mb-1.5 flex min-w-0 items-center gap-2 text-sm">
                   <Link href={`/anime/${anime.key}`} className={`flex min-w-0 items-center gap-1 rounded font-semibold text-red-400 transition-colors hover:text-red-300 ${focusRing}`}>
-                    <ChevronLeftIcon className="h-4 w-4 shrink-0" /><span className="truncate">{anime.title}</span>
+                    <ChevronLeftIcon className="h-4 w-4 shrink-0" /><span className="truncate">{movie ? "Movie details" : anime.title}</span>
                   </Link>
-                  <span className="shrink-0 text-zinc-500">Episode {episode.number}{episodes.length > 1 ? ` of ${episodes.length.toLocaleString("en-US")}` : ""}</span>
+                  {!movie && <span className="shrink-0 text-zinc-500">Episode {episode.number}{episodes.length > 1 ? ` of ${episodes.length.toLocaleString("en-US")}` : ""}</span>}
                 </p>
-                <h1 className="text-xl font-extrabold tracking-tight text-white md:text-2xl">{episode.title || `Episode ${episode.number}`}</h1>
+                <h1 className="text-xl font-extrabold tracking-tight text-white md:text-2xl">{movie ? anime.title : episode.title || `Episode ${episode.number}`}</h1>
                 <p className="mt-1 text-sm text-zinc-500">{meta || [formatLabel(anime.format), statusLabel(anime.status), anime.seasonYear].filter(Boolean).join(" · ")}</p>
               </div>
               <div className="flex items-center gap-2">
@@ -192,7 +195,7 @@ export function WatchExperience({ anime, episodes }: { anime: Anime; episodes: E
                     </button>
                   );
                 })}
-                {status === "error" && !track && <p className="col-span-full text-sm text-zinc-500">No servers found for this episode.</p>}
+                {status === "error" && !track && <p className="col-span-full text-sm text-zinc-500">No servers found for this {movie ? "movie" : "episode"}.</p>}
               </div>
             </section>
           </div>
@@ -205,7 +208,7 @@ export function WatchExperience({ anime, episodes }: { anime: Anime; episodes: E
           )}
         </div>
 
-        <aside aria-label="Episodes" inert={theater} className={`relative hidden min-w-0 overflow-clip transition-opacity duration-300 lg:block ${theater ? "opacity-0" : ""}`}>
+        {!movie && <aside aria-label="Episodes" inert={theater} className={`relative hidden min-w-0 overflow-clip transition-opacity duration-300 lg:block ${theater ? "opacity-0" : ""}`}>
           <div className="sticky top-20 flex h-[calc(100dvh-6.5rem)] w-[22rem] flex-col rounded-2xl border border-white/10 bg-zinc-900/40">
             <div className="flex items-baseline justify-between px-4 pb-2 pt-3.5">
               <h2 className="text-sm font-bold text-white">Episodes</h2>
@@ -213,7 +216,7 @@ export function WatchExperience({ anime, episodes }: { anime: Anime; episodes: E
             </div>
             {!theater && list("min-h-0 flex-1 px-2 pb-2")}
           </div>
-        </aside>
+        </aside>}
       </main>
     </div>
   );

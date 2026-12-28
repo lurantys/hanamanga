@@ -20,6 +20,9 @@ export type ProgressEntry = {
   animeKey: string;
   title: string;
   coverUrl?: string | null;
+  /** Tell a movie from a series. Missing on entries saved before this was added. */
+  format?: string | null;
+  episodes?: number | null;
   episode: number;
   fraction: number; // 0..1 within the episode
   seconds: number;
@@ -116,7 +119,7 @@ export function savePosition(anime: Anime, { episode, seconds, duration, finishe
   const done = isWatched(getWatched(anime.key), episode) || (finishedAt === undefined ? fraction >= WATCHED_AT : seconds >= finishedAt);
   patchWatched(anime.key, { [episode]: { f: done ? 1 : Math.min(fraction, WATCHED_AT - 0.01), s: Math.round(seconds) } });
   putProgress({
-    animeKey: anime.key, title: anime.title, coverUrl: anime.coverUrl,
+    animeKey: anime.key, title: anime.title, coverUrl: anime.coverUrl, format: anime.format, episodes: anime.episodes,
     episode, fraction, seconds: Math.round(seconds), updatedAt: Date.now(),
   });
 }
@@ -126,7 +129,7 @@ export function completeEpisode(anime: Anime, episode: number, next: number | nu
   patchWatched(anime.key, { [episode]: { f: 1, s: 0 } });
   if (next !== null) {
     putProgress({
-      animeKey: anime.key, title: anime.title, coverUrl: anime.coverUrl,
+      animeKey: anime.key, title: anime.title, coverUrl: anime.coverUrl, format: anime.format, episodes: anime.episodes,
       episode: next, fraction: 0, seconds: 0, updatedAt: Date.now(),
     });
   } else if (anime.status === "FINISHED") {

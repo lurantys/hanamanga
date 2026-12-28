@@ -50,6 +50,7 @@ for (const title of ['A', 'Hirayasumi', 'W'.repeat(60), '転生したらスラ�
 const { watchTitle } = load('lib/anime/types.ts');
 assert.equal(watchTitle({ title: 'Frieren', format: 'TV' }, 5), 'Frieren, Episode 5');
 assert.equal(watchTitle({ title: 'Your Name.', format: 'MOVIE' }, 1), 'Your Name.', 'a movie has no episode number');
+assert.equal(watchTitle({ title: 'Parts', format: 'MOVIE', episodes: 3 }, 2), 'Parts, Episode 2', 'a movie in parts keeps its numbers');
 const { ANIME_PAGES, animeMetadata } = load('lib/anime/metadata.ts');
 for (const [title] of Object.values(ANIME_PAGES)) assert.match(title, /^Hana \| | \| Hana$/);
 assert.equal(animeMetadata('/watch/al:1', 'A | Hana').robots.index, false, 'anime pages stay out of search engines');

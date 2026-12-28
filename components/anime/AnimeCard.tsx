@@ -7,7 +7,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { StarRating } from "@/components/StarRating";
 import { focusRing } from "@/lib/ui";
-import { rating10, statusLabel, type Anime } from "@/lib/anime/types";
+import { episodeLabel, isMovie, rating10, statusLabel, type Anime } from "@/lib/anime/types";
 import { ratingTextClass, ratingTier } from "@/lib/rating";
 import { getProgress, isInLibrary, subscribe, toggleLibrary, watchHref } from "@/lib/anime/storage";
 
@@ -144,7 +144,7 @@ export function AnimeCard({
           </div>
           <p className="mt-2 text-[10px] font-medium text-zinc-300">
             {[
-              progress ? `Episode ${progress.episode}` : anime.episodes ? `${anime.episodes} ${anime.episodes === 1 ? "episode" : "episodes"}` : "Episodes available",
+              progress ? episodeLabel(anime, progress.episode) : isMovie(anime) ? "Movie" : anime.episodes ? `${anime.episodes} ${anime.episodes === 1 ? "episode" : "episodes"}` : "Episodes available",
               anime.studio,
             ].filter(Boolean).join(" · ")}
           </p>
@@ -158,7 +158,7 @@ export function AnimeCard({
               {progress ? "Continue" : "Watch"}
               {progress && (
                 <span className="mt-0.5 text-[9px] font-semibold text-zinc-500">
-                  Episode {progress.episode}
+                  {episodeLabel(anime, progress.episode)}
                 </span>
               )}
             </Link>

@@ -3,7 +3,7 @@ import { browse } from "@/lib/anime/browse-catalog";
 import { parseFilters } from "@/lib/anime/browse";
 import { fetchAnimeByKey, searchAnime, withBackdrop } from "@/lib/anime/catalog";
 import { getEpisodes } from "@/lib/anime/stream";
-import { formatLabel, truncate, watchTitle, type Anime } from "@/lib/anime/types";
+import { formatLabel, isMovie, truncate, watchTitle, type Anime } from "@/lib/anime/types";
 import {
   aniListRef, fetchBrowseCatalog, fetchCachedAuthorCatalog, fetchCachedSearchCatalog, fetchCatalogMangaWithFallback,
 } from "@/lib/catalog";
@@ -129,7 +129,7 @@ async function animeCard(target: Extract<ShareTarget, { id: string }>, withArt: 
   const { title, sub } = splitTitle(anime);
   const description = truncate(anime.description, 160);
 
-  if (target.kind === "episode") {
+  if (target.kind === "episode" && !isMovie(anime)) {
     const listed = withArt
       ? await withDeadline(getEpisodes(anime), 5000, "share episodes").catch(() => []) : [];
     const name = (listed.find((e) => e.number === target.number)?.title
@@ -142,7 +142,7 @@ async function animeCard(target: Extract<ShareTarget, { id: string }>, withArt: 
       heading: `${watchTitle(anime, target.number)} | Hana`, description,
     };
   }
-  if (target.kind === "watch") {
+  if (target.kind === "watch" || target.kind === "episode") {
     return {
       theme: "black", tag: "Watch anime", title, sub, art: { kind: "play", backdrop },
       heading: `Watch ${anime.title} | Hana`, description,

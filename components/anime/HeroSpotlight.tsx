@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Fragment, useSyncExternalStore } from "react";
 import { ratingBadgeClass, ratingTier } from "@/lib/rating";
 import { EMPTY, getHeroSnapshot, getLibrary, getProgressList, subscribe, watchHref } from "@/lib/anime/storage";
-import { rating10, statusLabel, truncate, type Anime } from "@/lib/anime/types";
+import { episodeLabel as labelFor, rating10, statusLabel, truncate, type Anime } from "@/lib/anime/types";
 import { ctaPrimary, ctaSecondary, focusRing } from "@/lib/ui";
 import { useHydrated } from "@/lib/anime/use-hydrated";
 import { HeroArtwork } from "@/components/HeroArtwork";
@@ -37,7 +37,7 @@ export function HeroSpotlight({ initial }: { initial: Anime }) {
   const descriptionMobile = truncate(anime.description, 220).replace(/…$/, "");
   const descriptionDesktop = truncate(anime.description, 280).replace(/…$/, "");
   const pct = isContinue && progress ? Math.round(progress.fraction * 100) : 0;
-  const episodeLabel = isContinue && progress ? `Episode ${progress.episode}` : null;
+  const episodeLabel = isContinue && progress ? labelFor(anime, progress.episode) : null;
   const primaryHref = watchHref(anime.key, isContinue ? progress : null);
 
   return (

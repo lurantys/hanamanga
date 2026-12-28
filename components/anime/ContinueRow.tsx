@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { clearProgress, EMPTY, getLibrary, getProgressList, subscribe, watchHref } from "@/lib/anime/storage";
+import { episodeLabel } from "@/lib/anime/types";
 import { focusRing } from "@/lib/ui";
 import { AnimeCard } from "./AnimeCard";
 import { Carousel } from "@/components/Carousel";
@@ -17,15 +18,18 @@ export function ContinueRow() {
     <Carousel title="Continue Watching" ariaLabel="Continue Watching">
       {entries.slice(0, 18).map((entry) => {
         const pct = Math.round(entry.fraction * 100);
+        const anime = library.find((a) => a.key === entry.animeKey) ?? {
+          key: entry.animeKey, id: 0, title: entry.title, coverUrl: entry.coverUrl, genres: [],
+          format: entry.format, episodes: entry.episodes,
+        };
+        const label = episodeLabel(anime, entry.episode);
         return (
           <AnimeCard
             key={entry.animeKey}
-            anime={library.find((a) => a.key === entry.animeKey) ?? {
-              key: entry.animeKey, id: 0, title: entry.title, coverUrl: entry.coverUrl, genres: [],
-            }}
+            anime={anime}
             href={watchHref(entry.animeKey, entry)}
-            ariaLabel={`${entry.title} — episode ${entry.episode}, ${pct}% watched. Continue watching.`}
-            subtitle={<p className="mt-1 line-clamp-1 text-xs text-zinc-500">Episode {entry.episode}</p>}
+            ariaLabel={`${entry.title} — ${label.toLowerCase()}, ${pct}% watched. Continue watching.`}
+            subtitle={<p className="mt-1 line-clamp-1 text-xs text-zinc-500">{label}</p>}
             coverExtra={
               <>
                 <span aria-hidden className="absolute right-1.5 top-1.5 min-w-10 rounded-md bg-zinc-950/80 px-2 py-0.5 text-center text-[11px] font-bold tabular-nums text-white ring-1 ring-white/15 backdrop-blur-md">

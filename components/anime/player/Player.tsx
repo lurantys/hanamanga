@@ -7,7 +7,7 @@ import { DEFAULT_STYLE, setPrefs, usePrefs, type PlayerPrefs } from "@/lib/anime
 import { completeEpisode, getWatched, isWatched, saveHeroSnapshot, savePosition } from "@/lib/anime/storage";
 import { finishedAt, mergeSkips } from "@/lib/anime/skips";
 import type { Playback, StreamSource, TrackId } from "@/lib/anime/stream";
-import type { Anime, EpisodeInfo, SkipSegment } from "@/lib/anime/types";
+import { isMovie, watchTitle, type Anime, type EpisodeInfo, type SkipSegment } from "@/lib/anime/types";
 import { TIERS, tierLabel } from "@/lib/anime/upscale";
 import { ctaPrimary, ctaSecondary, focusRing } from "@/lib/ui";
 import { CloseIcon } from "@/components/icons";
@@ -34,6 +34,9 @@ const SHORTCUTS: [string, string][] = [
   ["I", "Picture in picture"], ["S", "Skip opening or ending"], ["Shift N / P", "Next or previous episode"],
   ["< / >", "Slower or faster"], ["0 – 9", "Jump to 0–90%"], ["Hold", "Play at 2× speed"],
 ];
+
+/** Shortcuts that only make sense beside an episode list. */
+const EPISODE_KEYS = new Set(["T", "Shift N / P"]);
 
 type Page = "root" | "quality" | "upscale" | "speed" | "subtitles" | "style" | "audio" | "server" | "shortcuts";
 type Level = { height: number; index: number; bitrate: number };
@@ -147,7 +150,8 @@ export function Player(props: PlayerProps) {
   const subtitle = subtitlePref === "off" ? null
     : subtitles.find((s) => s.id === subtitlePref) ?? subtitles.find((s) => s.id === "english") ?? null;
   const sources = tracks.find((t) => t.id === track)?.sources ?? [];
-  const title = episode.title || `Episode ${episode.number}`;
+  const movie = isMovie(anime);
+  const title = movie ? anime.title : episode.title || `Episode ${episode.number}`;
   const loading = status === "loading" || (status === "ready" && !started);
   const active = !playing || scrubbing || menu !== null || drawer || loading || ended;
   const hidden = idle && !active;
@@ -504,13 +508,13 @@ export function Player(props: PlayerProps) {
     if (!("mediaSession" in navigator)) return;
     const session = navigator.mediaSession;
     session.metadata = new MediaMetadata({
-      title: `E${episode.number} · ${title}`, artist: anime.title, album: "Hana Anime",
+      title: movie ? title : `E${episode.number} · ${title}`, artist: movie ? anime.studio ?? "" : anime.title, album: "Hana Anime",
       artwork: [episode.thumbnailUrl, anime.coverUrl].filter((src): src is string => !!src).map((src) => ({ src })),
     });
     const actions: MediaSessionAction[] = ["play", "pause", "seekbackward", "seekforward", "seekto", "previoustrack", "nexttrack"];
     actions.forEach((a) => { try { session.setActionHandler(a, (d) => mediaAction(a, d)); } catch { /* not supported here */ } });
     return () => actions.forEach((a) => { try { session.setActionHandler(a, null); } catch { /* not supported here */ } });
-  }, [anime.title, anime.coverUrl, episode.number, episode.thumbnailUrl, title]);
+  }, [movie, anime.title, anime.studio, anime.coverUrl, episode.number, episode.thumbnailUrl, title]);
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -627,7 +631,7 @@ export function Player(props: PlayerProps) {
         ref={rootRef}
         data-player-slot
         data-idle={hidden || undefined}
-        aria-label={`${anime.title}, episode ${episode.number}`}
+        aria-label={watchTitle(anime, episode.number)}
         role="region"
         className={`player-root relative aspect-video max-h-[calc(100dvh-5.5rem)] w-full select-none overflow-hidden bg-black sm:rounded-2xl sm:ring-1 sm:ring-white/10 ${focusRing}`}
         onPointerMove={(event) => { if (event.pointerType === "mouse") wake(); }}
@@ -725,7 +729,7 @@ export function Player(props: PlayerProps) {
         {/* The page already shows the title, except in fullscreen */}
         {fullscreen && <div data-edge="top" className={`${chrome} pointer-events-none top-0 bg-gradient-to-b from-black/70 to-transparent px-4 pb-12 pt-3.5 sm:px-6 sm:pt-5`}>
           <p className="truncate text-sm font-bold text-white sm:text-base">{anime.title}</p>
-          <p className="mt-0.5 truncate text-xs text-zinc-300 sm:text-sm">E{episode.number}{episode.title ? ` · ${episode.title}` : ""}</p>
+          {!movie && <p className="mt-0.5 truncate text-xs text-zinc-300 sm:text-sm">E{episode.number}{episode.title ? ` · ${episode.title}` : ""}</p>}
         </div>}
 
         {/* Bottom */}
@@ -752,7 +756,7 @@ export function Player(props: PlayerProps) {
               {showRemaining ? `−${formatTime(duration - time)}` : formatTime(time)} <span className="text-zinc-500">/ {formatTime(duration)}</span>
             </button>
             <span className="flex-1" />
-            <button type="button" data-tip="Episodes" aria-label="Episodes" onClick={() => setDrawer(true)} className={`player-button ${theater || fullscreen ? "" : "hidden!"}`}><EpisodesIcon /></button>
+            {!movie && <button type="button" data-tip="Episodes" aria-label="Episodes" onClick={() => setDrawer(true)} className={`player-button ${theater || fullscreen ? "" : "hidden!"}`}><EpisodesIcon /></button>}
             <button type="button" data-tip="Subtitles (C)" aria-label="Subtitles" aria-pressed={subtitle !== null} onClick={() => toggleMenu("subtitles")} className="player-button">
               <SubtitlesIcon />
               <span aria-hidden className={`absolute bottom-1 h-0.5 rounded-full bg-red-500 transition-[width] duration-300 ${subtitle ? "w-4" : "w-0"}`} />
@@ -762,7 +766,7 @@ export function Player(props: PlayerProps) {
               {(playingHeight >= 1080) && <span aria-hidden className="absolute right-0 top-0.5 rounded bg-red-500 px-1 text-[8px] font-black leading-3 text-white">HD</span>}
             </button>
             <button type="button" data-tip="Picture in picture (I)" aria-label="Picture in picture" aria-pressed={pip} disabled={!started} onClick={togglePip} className="player-button hidden! sm:inline-flex!"><PipIcon /></button>
-            {!fullscreen && (
+            {!fullscreen && !movie && (
               <button type="button" data-tip={theater ? "Default view (T)" : "Theater mode (T)"} aria-label={theater ? "Default view" : "Theater mode"} aria-pressed={theater} onClick={props.onTheater} className="player-button hidden! lg:inline-flex!">
                 {theater ? <DefaultViewIcon /> : <TheaterIcon />}
               </button>
@@ -799,7 +803,7 @@ export function Player(props: PlayerProps) {
 
         {status === "error" && (
           <div role="alert" className="player-toast absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-black/70 px-6 text-center">
-            <p className="text-base font-extrabold text-white sm:text-xl">This episode won’t load</p>
+            <p className="text-base font-extrabold text-white sm:text-xl">This {movie ? "movie" : "episode"} won’t load</p>
             <p className="max-w-sm text-xs leading-relaxed text-zinc-400 sm:text-sm">{props.error}</p>
             <button type="button" onClick={props.onRetry} className={`${ctaPrimary} mt-1`}><ReplayIcon className="h-4 w-4" />Try again</button>
           </div>
@@ -818,7 +822,7 @@ export function Player(props: PlayerProps) {
                 <MenuRow icon={<AudioIcon className="h-4 w-4" />} label="Audio" value={audio.list.find((a) => a.index === audio.active)?.key ?? TRACK_LABEL[track]} onClick={() => openPage("audio")} />
                 <MenuRow icon={<ServerIcon className="h-4 w-4" />} label="Server" value={source?.name} onClick={() => openPage("server")} />
                 <div role="separator" className="my-1.5 h-px bg-white/10" />
-                <MenuToggle label="Autoplay next episode" checked={prefs.autoplayNext} onChange={(autoplayNext) => setPrefs({ autoplayNext })} />
+                {!movie && <MenuToggle label="Autoplay next episode" checked={prefs.autoplayNext} onChange={(autoplayNext) => setPrefs({ autoplayNext })} />}
                 <MenuToggle label="Skip openings automatically" checked={prefs.autoSkip} onChange={(autoSkip) => setPrefs({ autoSkip })} />
                 <div className="hidden sm:block">
                   <MenuToggle label="Ambient glow" checked={prefs.ambient} onChange={(ambient) => setPrefs({ ambient })} />
@@ -904,7 +908,7 @@ export function Player(props: PlayerProps) {
               <>
                 <MenuHeader title="Keyboard shortcuts" onBack={menu.from ? () => openPage("root", true) : undefined} />
                 <dl className="space-y-1.5 px-3 pb-2">
-                  {SHORTCUTS.map(([keys, what]) => (
+                  {SHORTCUTS.filter(([keys]) => !movie || !EPISODE_KEYS.has(keys)).map(([keys, what]) => (
                     <div key={keys} className="flex items-center justify-between gap-3 text-xs">
                       <dt className="text-zinc-400">{what}</dt>
                       <dd className="rounded-md bg-white/[0.08] px-1.5 py-0.5 font-semibold text-zinc-200">{keys}</dd>

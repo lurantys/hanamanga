@@ -2,7 +2,7 @@
 
 import { bubble } from "@/components/motion";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { addToLibrary, getProgress, isFinished, isInLibrary, removeFromLibrary, setFinished, subscribe } from "@/lib/anime/storage";
+import { addToLibrary, getWatchStatus, isFinished, isInLibrary, removeFromLibrary, setFinished, subscribe } from "@/lib/anime/storage";
 import type { Anime } from "@/lib/anime/types";
 import { ctaAccent, ctaSecondary, dropdownItem, dropdownItemDefault, dropdownItemSelected, popoverSurface } from "@/lib/ui";
 import { CheckIcon, ChevronDownIcon, LibraryIcon } from "@/components/icons";
@@ -12,7 +12,7 @@ export function LibraryButton({ anime }: { anime: Anime }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const saved = useSyncExternalStore(subscribe, () => isInLibrary(anime.key), () => false);
   const finished = useSyncExternalStore(subscribe, () => isFinished(anime.key), () => false);
-  const watching = useSyncExternalStore(subscribe, () => getProgress(anime.key) !== null, () => false);
+  const watching = useSyncExternalStore(subscribe, () => getWatchStatus(anime.key) === "watching", () => false);
 
   useEffect(() => {
     if (!open) return;

@@ -29,6 +29,18 @@ import {
   subscribeFinished,
   subscribeReadState,
 } from "@/lib/read-state";
+import { useAnimeUnlocked } from "@/lib/anime/section";
+import {
+  EMPTY as EMPTY_ANIME,
+  getAllWatched,
+  getFinished,
+  getLibrary as getAnimeLibrary,
+  getProgressList,
+  isWatched,
+  subscribe as subscribeAnime,
+  watchStatusOf,
+  type WatchedLists,
+} from "@/lib/anime/storage";
 
 type IntegrationStatus = "idle" | "checking" | "connected" | "not_configured";
 
@@ -42,21 +54,18 @@ type ProviderId = "anilist" | "mal";
 const PROVIDERS: {
   provider: ProviderId;
   name: string;
-  description: string;
   href: string;
   tileClass: string;
 }[] = [
   {
     provider: "anilist",
     name: "AniList",
-    description: "Sync your manga list both ways.",
     href: "/api/integrations/anilist",
     tileClass: "bg-zinc-800",
   },
   {
     provider: "mal",
     name: "MyAnimeList",
-    description: "Sync your MAL manga list both ways.",
     href: "/api/integrations/mal",
     tileClass: "bg-zinc-800",
   },
@@ -214,6 +223,8 @@ export default function AccountContent() {
   const [nameError, setNameError] = useState<string | null>(null);
   const [libraryStats, setLibraryStats] = useState({ total: 0, reading: 0, finished: 0, chapters: 0 });
 
+  const animeUnlocked = useAnimeUnlocked();
+  const animeStats = useAnimeStats();
   const displayName = getDisplayName(user);
   const readerSettings = useSyncExternalStore(
     subscribeReaderSettings,
@@ -536,37 +547,32 @@ export default function AccountContent() {
           </p>
         )}
 
-        <section className="mt-10" aria-labelledby="reading-stats-heading">
-          <div className="mb-3 flex items-center justify-between gap-3 px-1">
-            <h2 id="reading-stats-heading" className="flex items-center gap-1.5 text-sm font-semibold text-white">
-              Reading stats
-              <InfoTip text="Reading and completion counts include titles outside your saved library." />
-            </h2>
-            <Link href="/library" className="rounded text-xs text-zinc-400 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500">
-              Open library <span aria-hidden>↗</span>
-            </Link>
-          </div>
-          <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {[
-              { value: libraryStats.total, label: "Titles saved", icon: "bookmark" },
-              { value: libraryStats.reading, label: "Currently reading", icon: "book" },
-              { value: libraryStats.finished, label: "Completed", icon: "check" },
-              { value: libraryStats.chapters, label: "Chapters read", icon: "pages" },
-            ].map(({ value, label, icon }) => (
-              <div key={label} className={`${card} p-4 sm:p-5`}>
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-red-500/10 text-red-400 ring-1 ring-inset ring-red-500/20">
-                  <StatIcon name={icon} />
-                </span>
-                <div className="mt-5 flex flex-col-reverse gap-1">
-                  <dt className="text-xs text-zinc-400">{label}</dt>
-                  <dd className="text-3xl font-semibold leading-none tracking-tight tabular-nums text-white sm:text-4xl">
-                    {value.toLocaleString("en")}
-                  </dd>
-                </div>
-              </div>
-            ))}
-          </dl>
-        </section>
+        <StatsSection
+          id="reading-stats-heading"
+          title="Reading stats"
+          info="Reading and completion counts include titles outside your saved library."
+          libraryHref="/library"
+          stats={[
+            { value: libraryStats.total, label: "Titles saved", icon: "bookmark" },
+            { value: libraryStats.reading, label: "Currently reading", icon: "book" },
+            { value: libraryStats.finished, label: "Completed", icon: "check" },
+            { value: libraryStats.chapters, label: "Chapters read", icon: "pages" },
+          ]}
+        />
+        {animeUnlocked && (
+          <StatsSection
+            id="watching-stats-heading"
+            title="Watching stats"
+            info="Anime and movies. Watching and completion counts include titles outside your saved library."
+            libraryHref="/anime/library"
+            stats={[
+              { value: animeStats.total, label: "Titles saved", icon: "bookmark" },
+              { value: animeStats.watching, label: "Currently watching", icon: "play" },
+              { value: animeStats.finished, label: "Completed", icon: "check" },
+              { value: animeStats.episodes, label: "Episodes watched", icon: "episodes" },
+            ]}
+          />
+        )}
 
         <div className="mt-10 grid gap-4 lg:grid-cols-2 lg:gap-5">
           <section className={`${card} min-w-0 p-5 sm:p-6`} aria-labelledby="account-details-heading">
@@ -620,6 +626,7 @@ export default function AccountContent() {
                 <IntegrationRow
                   key={config.provider}
                   {...config}
+                  description={`Sync your ${animeUnlocked ? "manga and anime lists" : "manga list"} both ways.`}
                   state={config.provider === "anilist" ? anilist : mal}
                   now={now}
                 />
@@ -695,6 +702,68 @@ export default function AccountContent() {
   );
 }
 
+const NO_EPISODES: WatchedLists = {};
+
+function useAnimeStats() {
+  const library = useSyncExternalStore(subscribeAnime, getAnimeLibrary, () => EMPTY_ANIME.library);
+  const progress = useSyncExternalStore(subscribeAnime, getProgressList, () => EMPTY_ANIME.progress);
+  const finished = useSyncExternalStore(subscribeAnime, getFinished, () => EMPTY_ANIME.finished);
+  const watched = useSyncExternalStore(subscribeAnime, getAllWatched, () => NO_EPISODES);
+  const started = new Set(progress.map(({ animeKey }) => animeKey));
+  const watching = new Set([
+    ...library
+      .filter((anime) => watchStatusOf(anime, Boolean(finished[anime.key]), started.has(anime.key)) === "watching")
+      .map(({ key }) => key),
+    ...[...started].filter((key) => !finished[key]),
+  ]);
+  return {
+    total: library.length,
+    watching: watching.size,
+    finished: Object.keys(finished).length,
+    episodes: Object.values(watched).reduce(
+      (total, episodes) => total + Object.keys(episodes).filter((episode) => isWatched(episodes, Number(episode))).length,
+      0,
+    ),
+  };
+}
+
+function StatsSection({ id, title, info, libraryHref, stats }: {
+  id: string;
+  title: string;
+  info: string;
+  libraryHref: string;
+  stats: { value: number; label: string; icon: string }[];
+}) {
+  return (
+    <section className="mt-10" aria-labelledby={id}>
+      <div className="mb-3 flex items-center justify-between gap-3 px-1">
+        <h2 id={id} className="flex items-center gap-1.5 text-sm font-semibold text-white">
+          {title}
+          <InfoTip text={info} />
+        </h2>
+        <Link href={libraryHref} className="rounded text-xs text-zinc-400 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500">
+          Open library <span aria-hidden>↗</span>
+        </Link>
+      </div>
+      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {stats.map(({ value, label, icon }) => (
+          <div key={label} className={`${card} p-4 sm:p-5`}>
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-red-500/10 text-red-400 ring-1 ring-inset ring-red-500/20">
+              <StatIcon name={icon} />
+            </span>
+            <div className="mt-5 flex flex-col-reverse gap-1">
+              <dt className="text-xs text-zinc-400">{label}</dt>
+              <dd className="text-3xl font-semibold leading-none tracking-tight tabular-nums text-white sm:text-4xl">
+                {value.toLocaleString("en")}
+              </dd>
+            </div>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
 const card = "rounded-2xl bg-white/[0.025] ring-1 ring-inset ring-white/[0.06]";
 const badge =
   "inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] px-2.5 py-1 text-xs text-zinc-300 ring-1 ring-inset ring-white/[0.08] backdrop-blur";
@@ -735,6 +804,13 @@ function StatIcon({ name }: { name: string }) {
       <>
         <circle cx="12" cy="12" r="10" />
         <path d="m9 12 2 2 4-4" />
+      </>
+    ),
+    play: <path d="M7 4.5v15l12-7.5z" />,
+    episodes: (
+      <>
+        <rect x="2" y="7" width="20" height="14" rx="2" />
+        <path d="m8 2 4 5 4-5" />
       </>
     ),
     pages: (

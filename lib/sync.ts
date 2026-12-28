@@ -41,6 +41,8 @@ import {
 import { setStorageUserId } from "./storage";
 import type { SyncSummary } from "./provider-sync";
 import { clearFetchJsonCache } from "./api-fetch";
+import { pullAnime, pushAnime, startAnimeSync, stopAnimeSync } from "./anime/sync";
+import { setAnimeAccount } from "./anime/storage";
 
 type LibraryRow = {
   user_id: string;
@@ -305,6 +307,7 @@ async function pushAllInternal(userId: string): Promise<void> {
     pushReadState(userId),
     pushSettings(userId),
     pushScanlatorPrefs(userId),
+    pushAnime(),
   ]);
 }
 
@@ -759,6 +762,7 @@ export async function syncNow(): Promise<SyncSummary | null> {
     refreshLibrary(currentUserId),
     refreshProgress(currentUserId),
     refreshReadState(currentUserId),
+    pullAnime(),
   ]);
   return summary;
 }
@@ -785,12 +789,16 @@ function switchAccountStores(userId: string | null): void {
 async function changeAccount(
   userId: string | null,
 ): Promise<void> {
+  // Before the early return: a session that ran out while Hana was closed
+  // must not keep showing that account's anime.
+  if (!userId) setAnimeAccount(null);
   if (userId === currentUserId) return;
   // Stop the debounce timer and wait for every old-account write before
   // changing the storage namespace. Otherwise an in-flight write can read the
   // newly selected account's local state and upload it to the old account.
   localPush.flush();
   await Promise.allSettled([...pendingPushes]);
+  await stopAnimeSync();
   await stopRealtime();
   for (const dispose of localDisposers) dispose();
   localDisposers = [];
@@ -803,6 +811,8 @@ async function changeAccount(
     window.dispatchEvent(new CustomEvent(event));
   }
   if (userId) {
+    // Selects this account's lists at once; the download finishes in the background.
+    startAnimeSync(userId, scheduleProviderSync);
     await syncAll(userId);
     attachLocalListeners();
     setupRealtime(userId);

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
-import { EMPTY, getFinished, getLibrary, getProgressList, subscribe } from "@/lib/anime/storage";
+import { EMPTY, getFinished, getLibrary, getProgressList, subscribe, watchStatusOf } from "@/lib/anime/storage";
 import { focusRing } from "@/lib/ui";
 import { AnimeRow } from "./AnimeRow";
 
@@ -11,7 +11,7 @@ export function LibraryRow() {
   const library = useSyncExternalStore(subscribe, getLibrary, () => EMPTY.library);
   const progress = useSyncExternalStore(subscribe, getProgressList, () => EMPTY.progress);
   const finished = useSyncExternalStore(subscribe, getFinished, () => EMPTY.finished);
-  const toWatch = library.filter((a) => !finished[a.key] && !progress.some((p) => p.animeKey === a.key));
+  const toWatch = library.filter((a) => !progress.some((p) => p.animeKey === a.key) && watchStatusOf(a, Boolean(finished[a.key]), false) === "to_watch");
   if (!toWatch.length) return null;
   return (
     <AnimeRow

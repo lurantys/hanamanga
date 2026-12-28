@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import {
   clearProgress, EMPTY, getFinished, getLibrary, getProgressList, removeFromLibrary, setFinished,
-  subscribe, watchHref, type ProgressEntry, type WatchStatus,
+  subscribe, watchHref, watchStatusOf, type ProgressEntry, type WatchStatus,
 } from "@/lib/anime/storage";
 import { ratingTextClass, ratingTier } from "@/lib/rating";
 import { episodeLabel, rating10, type Anime } from "@/lib/anime/types";
@@ -49,7 +49,7 @@ export function LibraryView() {
     const byKey = new Map(progress.map((p) => [p.animeKey, p]));
     const saved = library.map((anime): Item => {
       const entry = byKey.get(anime.key) ?? null;
-      return { anime, progress: entry, status: finished[anime.key] ? "finished" : entry ? "watching" : "to_watch" };
+      return { anime, progress: entry, status: watchStatusOf(anime, Boolean(finished[anime.key]), entry !== null) };
     });
     // Started but never saved: still worth finding here.
     const started = progress

@@ -25,7 +25,7 @@ type ProviderState = Record<
   } | undefined
 >;
 
-type ProviderSyncResult = {
+export type ProviderSyncResult = {
   provider: ProviderName;
   additions: number;
   progressUpdates: number;

@@ -9,6 +9,7 @@ import {
   handleAuthStateChange,
   pushAll,
 } from "@/lib/sync";
+import { forgetAnimeAccount } from "@/lib/anime/sync";
 import { invalidateLibrary, LIBRARY_EVENT } from "@/lib/library";
 import {
   invalidateProgressCache,
@@ -177,6 +178,7 @@ function ActiveAuthProvider({ children }: { children: React.ReactNode }) {
       const userId = getCurrentUserId();
       if (userId) await pushAll(userId).catch(() => {});
       await supabase.auth.signOut();
+      if (userId) await forgetAnimeAccount(userId);
       clearLocalData();
     },
     updateDisplayName: async (name) => {

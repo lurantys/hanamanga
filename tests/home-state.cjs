@@ -15,7 +15,7 @@ window.localStorage = {
   getItem: (key) => values.get(key) ?? null,
   setItem: (key, value) => values.set(key, value),
 };
-global.document = { visibilityState: 'visible' };
+global.document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
 const storageEvent = (key) => {
   const event = new Event('storage');
   event.key = key;
@@ -86,12 +86,13 @@ offProgress(); offHero(); offLibrary();
 require('../lib/supabase/client.ts').createClient = () => ({
   from: () => {
     const query = {
-      select: () => query, eq: () => query, single: () => query,
+      select: () => query, eq: () => query, single: () => query, order: () => query, range: () => query,
       upsert: () => query, delete: () => query, in: () => query,
       then: (resolve) => Promise.resolve({ data: [], error: null }).then(resolve),
     };
     return query;
   },
+  removeChannel: async () => {},
   channel: () => {
     const channel = { on: () => channel, subscribe: () => channel, unsubscribe: async () => {} };
     return channel;

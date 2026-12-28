@@ -33,7 +33,15 @@ Set the `ANIME_ACCESS_CODE` and `ANIME_MEDIA_ORIGIN` repository secrets and run 
 the anime side off. "Probe anime streams from Oracle" checks that providers still
 answer the server.
 
-Lists and progress are stored in the browser; they are not synced to accounts.
+## Accounts
+
+Lists, progress, watched episodes and the shared player settings are stored in the
+browser and, when signed in, kept the same as the account (`lib/anime/sync.ts`, tables
+`hana_anime_*`). Volume, quality and upscaling stay on the device. Lists made before
+signing in go to the first account used in that browser. `lib/anime/provider-sync.ts`
+syncs the list with AniList and MyAnimeList, only for people let into the anime side.
+
+## Skips
 
 Opening and ending times come from the servers, then AniSkip, then the episode list.
 

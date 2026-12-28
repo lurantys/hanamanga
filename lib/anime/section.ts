@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore } from "react";
+import { isAnimeUnlocked } from "./unlocked";
 
 export type Section = "manga" | "anime";
 
@@ -20,5 +21,5 @@ const isDev = process.env.NODE_ENV !== "production";
 
 /** True once this browser has been let into the anime side (see proxy.ts). */
 export function useAnimeUnlocked(): boolean {
-  return useSyncExternalStore(subscribe, () => isDev || /(^|; )hana-anime=1/.test(document.cookie), () => isDev);
+  return useSyncExternalStore(subscribe, isAnimeUnlocked, () => isDev);
 }

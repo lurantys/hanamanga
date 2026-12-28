@@ -3,18 +3,28 @@
 import { slimAnime, type Anime } from "./types";
 
 /**
- * Everything Hana Anime remembers lives in this browser. Reads are cached by
- * raw string so useSyncExternalStore always gets the same reference until the
- * data really changes.
+ * Everything Hana Anime remembers lives in this browser, and sync.ts copies it
+ * to the account when signed in. Reads are cached by raw string so
+ * useSyncExternalStore always gets the same reference until the data really
+ * changes.
  */
-const LIBRARY = "hana-anime:library";
-const PROGRESS = "hana-anime:progress";
-const WATCHED = "hana-anime:watched";
-const FINISHED = "hana-anime:finished";
+export const LIBRARY = "hana-anime:library";
+export const PROGRESS = "hana-anime:progress";
+export const WATCHED = "hana-anime:watched";
+export const FINISHED = "hana-anime:finished";
+export const PLAYER = "hana-anime:player";
 const HERO = "hana-anime:hero";
+/** Whose data is showing. Stored, so the right lists are there before sign-in is confirmed. */
+const ACCOUNT = "hana-anime:account";
+/** Set once the lists made before accounts existed have been given to one. */
+const CLAIMED = "hana-anime:claimed";
 
 /** Past this point an episode counts as watched. */
 const WATCHED_AT = 0.9;
+
+export type WatchStatus = "to_watch" | "watching" | "finished";
+/** Both extra fields are missing on titles saved before accounts were added. */
+export type SavedAnime = Anime & { addedAt?: number; watchStatus?: WatchStatus };
 
 export type ProgressEntry = {
   animeKey: string;
@@ -31,7 +41,7 @@ export type ProgressEntry = {
 /** Episode number -> how much of it was watched (1 = done) and where to resume. */
 export type WatchedMap = Record<string, { f: number; s: number }>;
 
-const EMPTY_LIBRARY: Anime[] = [];
+const EMPTY_LIBRARY: SavedAnime[] = [];
 const EMPTY_PROGRESS: ProgressEntry[] = [];
 const EMPTY_WATCHED: WatchedMap = {};
 const EMPTY_FINISHED: Record<string, number> = {};
@@ -59,54 +69,118 @@ export function read<T>(key: string, fallback: T): T {
     return value;
   } catch { return fallback; }
 }
-export function write(key: string, value: unknown) {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ }
+/** False when the browser refused to store it (private mode, or full). */
+export function write(key: string, value: unknown): boolean {
+  let stored = true;
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { stored = false; }
+  emit();
+  return stored;
+}
+
+/* Accounts: each has its own copy of every list, and signed-out use has another. */
+const currentAccount = () => { try { return localStorage.getItem(ACCOUNT); } catch { return null; } };
+export const accountKey = (key: string, userId = currentAccount()) => (userId ? `${key}:${userId}` : key);
+
+export function setAnimeAccount(userId: string | null) {
+  if (currentAccount() === userId) return;
+  try {
+    if (userId) localStorage.setItem(ACCOUNT, userId);
+    else localStorage.removeItem(ACCOUNT);
+  } catch { /* private mode */ }
+  emit();
+}
+
+/** Lists made before accounts existed go to the first account that signs in here. */
+export function claimLocalLists(userId: string) {
+  try {
+    if (localStorage.getItem(CLAIMED)) return;
+    for (const key of [LIBRARY, PROGRESS, WATCHED, FINISHED, HERO]) {
+      const raw = localStorage.getItem(key);
+      const own = accountKey(key, userId);
+      if (raw === null || localStorage.getItem(own) !== null) continue;
+      localStorage.setItem(own, raw);
+      localStorage.removeItem(key);
+    }
+    const library = read<SavedAnime[]>(accountKey(LIBRARY, userId), EMPTY_LIBRARY);
+    const now = Date.now();
+    // Newest first, so the position gives the order they were added in.
+    if (library.length) localStorage.setItem(accountKey(LIBRARY, userId), JSON.stringify(library.map((a, i) => ({ ...a, addedAt: a.addedAt ?? now - i }))));
+    localStorage.setItem(CLAIMED, "1");
+  } catch { /* private mode */ }
+  emit();
+}
+
+/** Signing out leaves nothing of the account behind in this browser. */
+export function forgetAccount(userId: string) {
+  try {
+    const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+    for (const key of keys) if (key?.startsWith("hana-anime:") && key.endsWith(`:${userId}`)) localStorage.removeItem(key);
+  } catch { /* private mode */ }
+  setAnimeAccount(null);
   emit();
 }
 
 /* Library */
-export const getLibrary = () => read<Anime[]>(LIBRARY, EMPTY_LIBRARY);
+export const getLibrary = () => read<SavedAnime[]>(accountKey(LIBRARY), EMPTY_LIBRARY);
+const setLibrary = (library: SavedAnime[]) => write(accountKey(LIBRARY), library);
 export const isInLibrary = (key: string) => getLibrary().some((a) => a.key === key);
 export function addToLibrary(anime: Anime) {
-  if (!isInLibrary(anime.key)) write(LIBRARY, [slimAnime(anime), ...getLibrary()]);
+  if (isInLibrary(anime.key)) return;
+  const watchStatus = isFinished(anime.key) ? "finished" : getProgress(anime.key) ? "watching" : "to_watch";
+  setLibrary([{ ...slimAnime(anime), addedAt: Date.now(), watchStatus }, ...getLibrary()]);
 }
 export function removeFromLibrary(key: string) {
-  write(LIBRARY, getLibrary().filter((a) => a.key !== key));
+  setLibrary(getLibrary().filter((a) => a.key !== key));
 }
 export function toggleLibrary(anime: Anime) {
   if (isInLibrary(anime.key)) removeFromLibrary(anime.key);
   else addToLibrary(anime);
 }
 
+function setWatchStatus(key: string, watchStatus: WatchStatus) {
+  const library = getLibrary();
+  if (library.some((a) => a.key === key && a.watchStatus !== watchStatus)) {
+    setLibrary(library.map((a) => (a.key === key ? { ...a, watchStatus } : a)));
+  }
+}
+/** Where a saved title stands. */
+export const watchStatusOf = (anime: SavedAnime, finished: boolean, started: boolean): WatchStatus =>
+  finished ? "finished" : anime.watchStatus && anime.watchStatus !== "finished" ? anime.watchStatus : started ? "watching" : "to_watch";
+
 /* Continue watching: one entry per title, newest first */
-export const getProgressList = () => read<ProgressEntry[]>(PROGRESS, EMPTY_PROGRESS);
+export const getProgressList = () => read<ProgressEntry[]>(accountKey(PROGRESS), EMPTY_PROGRESS);
 export const getProgress = (key: string) => getProgressList().find((p) => p.animeKey === key) ?? null;
 function putProgress(entry: ProgressEntry) {
-  write(PROGRESS, [entry, ...getProgressList().filter((p) => p.animeKey !== entry.animeKey)].slice(0, 48));
+  write(accountKey(PROGRESS), [entry, ...getProgressList().filter((p) => p.animeKey !== entry.animeKey)]);
+  // Watching moves a saved title along, but a rewatch leaves it finished.
+  if (!isFinished(entry.animeKey)) setWatchStatus(entry.animeKey, "watching");
 }
 export function clearProgress(key: string) {
-  write(PROGRESS, getProgressList().filter((p) => p.animeKey !== key));
+  write(accountKey(PROGRESS), getProgressList().filter((p) => p.animeKey !== key));
 }
 
 /* Per-episode history */
-const watchedAll = () => read<Record<string, WatchedMap>>(WATCHED, {});
-export const getWatched = (key: string): WatchedMap => watchedAll()[key] ?? EMPTY_WATCHED;
+export type WatchedLists = Record<string, WatchedMap>;
+const EMPTY_LISTS: WatchedLists = {};
+export const getAllWatched = () => read<WatchedLists>(accountKey(WATCHED), EMPTY_LISTS);
+export const getWatched = (key: string): WatchedMap => getAllWatched()[key] ?? EMPTY_WATCHED;
 export const isWatched = (map: WatchedMap, episode: number) => (map[episode]?.f ?? 0) >= WATCHED_AT;
 function patchWatched(key: string, patch: WatchedMap) {
-  write(WATCHED, { ...watchedAll(), [key]: { ...getWatched(key), ...patch } });
+  write(accountKey(WATCHED), { ...getAllWatched(), [key]: { ...getWatched(key), ...patch } });
 }
 export function setEpisodesWatched(key: string, episodes: number[], watched: boolean) {
   patchWatched(key, Object.fromEntries(episodes.map((n) => [n, { f: watched ? 1 : 0, s: 0 }])));
 }
 
 /* Finished titles */
-export const getFinished = () => read<Record<string, number>>(FINISHED, EMPTY_FINISHED);
+export const getFinished = () => read<Record<string, number>>(accountKey(FINISHED), EMPTY_FINISHED);
 export const isFinished = (key: string) => Boolean(getFinished()[key]);
 export function setFinished(key: string, finished: boolean) {
   const next = { ...getFinished() };
   if (finished) next[key] = Date.now();
   else delete next[key];
-  write(FINISHED, next);
+  write(accountKey(FINISHED), next);
+  setWatchStatus(key, finished ? "finished" : getProgress(key) ? "watching" : "to_watch");
   if (finished) clearProgress(key);
 }
 
@@ -139,10 +213,16 @@ export function completeEpisode(anime: Anime, episode: number, next: number | nu
   }
 }
 
-/* Artwork and synopsis for the "continue" hero */
-export const getHeroSnapshot = () => read<Anime | null>(HERO, null);
-export const saveHeroSnapshot = (anime: Anime) => write(HERO, slimAnime(anime));
+/** Saved or started, and how far along; null for anything else. */
+export function getWatchStatus(key: string): WatchStatus | null {
+  const saved = getLibrary().find((a) => a.key === key);
+  const started = getProgress(key) !== null;
+  return saved ? watchStatusOf(saved, isFinished(key), started) : isFinished(key) ? "finished" : started ? "watching" : null;
+}
 
-export type WatchStatus = "to_watch" | "watching" | "finished";
+/* Artwork and synopsis for the "continue" hero */
+export const getHeroSnapshot = () => read<Anime | null>(accountKey(HERO), null);
+export const saveHeroSnapshot = (anime: Anime) => write(accountKey(HERO), slimAnime(anime));
+
 export const watchHref = (key: string, progress?: Pick<ProgressEntry, "episode"> | null) =>
   `/watch/${key}?episode=${progress?.episode ?? 1}`;

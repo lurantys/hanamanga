@@ -37,6 +37,22 @@ export const ANIME_FIELDS = /* GraphQL */ `
   streamingEpisodes { title thumbnail url site }
 `;
 
+/** What a saved title needs. */
+export const SLIM_FIELDS = /* GraphQL */ `
+  id idMal
+  title { romaji english native }
+  description(asHtml: false)
+  coverImage { large extraLarge }
+  bannerImage
+  genres
+  averageScore
+  status
+  episodes
+  seasonYear
+  format
+  studios(isMain: true) { nodes { name } }
+`;
+
 const LIST_QUERY = /* GraphQL */ `
   query AnimeList(
     $page: Int, $perPage: Int, $sort: [MediaSort], $search: String,
@@ -132,7 +148,9 @@ async function gqlRequest(query: string, variables: Record<string, unknown>): Pr
 /** Leaves the last requests of a minute to pages that can't do without them. */
 const hasSpareRequests = () => !aniListWaitMs() && (quota.until < Date.now() || quota.left >= 12);
 
+export type RawAnime = Raw;
 type Raw = {
+  isAdult?: boolean | null;
   type?: string | null;
   id: number; idMal?: number | null;
   title?: { romaji?: string | null; english?: string | null; native?: string | null } | null;
@@ -158,7 +176,7 @@ function episodeNumberOf(title?: string | null): number | null {
   return m ? Number(m[1]) : null;
 }
 
-function toAnime(m: Raw): Anime {
+export function toAnime(m: Raw): Anime {
   return {
     key: `al:${m.id}`,
     id: m.id,

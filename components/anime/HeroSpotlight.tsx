@@ -2,9 +2,9 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { Fragment, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useState, useSyncExternalStore } from "react";
 import { ratingBadgeClass, ratingTier } from "@/lib/rating";
-import { EMPTY, getHeroSnapshot, getLibrary, getProgressList, subscribe, watchHref } from "@/lib/anime/storage";
+import { EMPTY, getHeroSnapshot, getLibrary, getProgressList, saveHeroSnapshot, subscribe, watchHref } from "@/lib/anime/storage";
 import { episodeLabel as labelFor, rating10, statusLabel, truncate, type Anime } from "@/lib/anime/types";
 import { ctaPrimary, ctaSecondary, focusRing } from "@/lib/ui";
 import { useHydrated } from "@/lib/anime/use-hydrated";
@@ -19,13 +19,36 @@ export function HeroSpotlight({ initial }: { initial: Anime }) {
   const saved = useSyncExternalStore(subscribe, getLibrary, () => EMPTY.library);
   const snapshot = useSyncExternalStore(subscribe, getHeroSnapshot, () => null);
 
-  // Reveal once, with the right title: local history is not readable before hydration.
-  if (!hydrated) return <HeroLoading />;
+  const key = progress?.animeKey ?? null;
+  const known = key ? (snapshot?.key === key ? snapshot : saved.find((a) => a.key === key)) ?? null : null;
 
-  const continuing = progress
-    ? (snapshot?.key === progress.animeKey ? snapshot : saved.find((a) => a.key === progress.animeKey)) ?? null
+  // History synced from the account has no artwork or synopsis in this browser yet.
+  const [fetched, setFetched] = useState<{ key: string; anime: Anime | null } | null>(null);
+  const missing = known ? null : key;
+  useEffect(() => {
+    if (!missing) return;
+    const controller = new AbortController();
+    fetch(`/api/anime/title?key=${encodeURIComponent(missing)}`, { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((anime: Anime | null) => {
+        setFetched({ key: missing, anime });
+        if (anime) saveHeroSnapshot(anime);
+      })
+      .catch(() => { if (!controller.signal.aborted) setFetched({ key: missing, anime: null }); });
+    return () => controller.abort();
+  }, [missing]);
+
+  // Reveal once, with the right title: local history is not readable before hydration.
+  if (!hydrated || (missing && fetched?.key !== missing)) return <HeroLoading />;
+
+  // If the catalog can't be reached, what the history itself holds still beats an unrelated title.
+  const continuing: Anime | null = progress
+    ? known ?? fetched?.anime ?? {
+      key: progress.animeKey, id: 0, title: progress.title, coverUrl: progress.coverUrl, genres: [],
+      format: progress.format, episodes: progress.episodes,
+    }
     : null;
-  const anime = continuing ?? (progress ? null : saved[0]) ?? initial;
+  const anime = continuing ?? saved[0] ?? initial;
   const isContinue = continuing !== null;
 
   const bannerSrc = anime.bannerUrl ?? null;

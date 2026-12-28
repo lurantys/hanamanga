@@ -51,44 +51,77 @@ export function browserHeaders(origin: string): Record<string, string> {
   };
 }
 
+// Only lend out idle connections. A cancelled seek or a stalled CDN can never
+// tear down another viewer's stream. Limit idle sockets across all media hosts.
+type Session = http2.ClientHttp2Session;
+const idle = new Map<string, Session>();
+
+function takeIdle(origin: string) {
+  const session = idle.get(origin);
+  if (!session) return;
+  idle.delete(origin);
+  session.setTimeout(0);
+  return session.closed || session.destroyed ? undefined : session;
+}
+
+function connect(origin: string) {
+  const session = http2.connect(origin);
+  session.unref();
+  const forget = () => {
+    if (idle.get(origin) === session) idle.delete(origin);
+  };
+  session.once("close", forget);
+  session.on("error", forget);
+  session.on("goaway", () => { forget(); session.close(); });
+  session.on("timeout", () => { forget(); session.destroy(); });
+  return session;
+}
+
+function release(origin: string, session: Session) {
+  if (session.closed || session.destroyed) return;
+  if (idle.size >= 16 || idle.has(origin)) { session.close(); return; }
+  idle.set(origin, session);
+  session.setTimeout(20_000);
+}
+
 export async function http2Get(
   input: string | URL,
-  opts: { headers?: Record<string, string>; timeoutMs?: number; redirects?: number } = {},
+  opts: { headers?: Record<string, string>; timeoutMs?: number; redirects?: number; reuse?: boolean; signal?: AbortSignal } = {},
 ): Promise<Http2Response> {
   const target = typeof input === "string" ? new URL(input) : input;
   await assertPublicHost(target);
   const redirects = opts.redirects ?? 3;
   const timeoutMs = opts.timeoutMs ?? 15_000;
 
-  return new Promise((resolve, reject) => {
-    let session: http2.ClientHttp2Session;
-    try {
-      session = http2.connect(target.origin);
-    } catch (e) {
-      reject(e);
-      return;
-    }
-    session.unref?.();
-
+  const { signal } = opts;
+  signal?.throwIfAborted();
+  const cached = opts.reuse ? takeIdle(target.origin) : undefined;
+  const session = cached ?? connect(target.origin);
+  let receivedHeaders = false;
+  return new Promise<Http2Response>((resolve, reject) => {
     let controller: ReadableStreamDefaultController<Uint8Array>;
     let done = false;
-    let ended = false;
+    let req: http2.ClientHttp2Stream;
     let resolved = false;
     const timer = setTimeout(() => fail(new Error(`HTTP/2 timeout on ${target.hostname}`)), timeoutMs);
 
     const body = new ReadableStream<Uint8Array>({
       start(c) { controller = c; },
-      pull() { req.resume(); },
+      pull() { if (!done) req.resume(); },
       cancel() {
-        if (!req.closed && !req.destroyed) req.close(http2.constants.NGHTTP2_CANCEL);
+        if (done) return;
+        done = true;
         cleanup();
       },
     });
 
-    const cleanup = () => {
+    const abort = () => fail(signal!.reason);
+    const cleanup = (complete = false) => {
       clearTimeout(timer);
       session.removeListener("error", fail);
-      if (!session.closed && !session.destroyed) session.close();
+      signal?.removeEventListener("abort", abort);
+      if (complete && opts.reuse) release(target.origin, session);
+      else session.destroy();
     };
 
     const fail = (err: Error) => {
@@ -107,10 +140,14 @@ export async function http2Get(
       ":path": target.pathname + target.search,
       ...(opts.headers ?? browserHeaders(target.origin)),
     };
-    const req = session.request(headers);
+    try { req = session.request(headers); }
+    catch (error) { fail(error as Error); return; }
+    signal?.addEventListener("abort", abort, { once: true });
 
     req.on("response", (h) => {
+      if (done) return;
       clearTimeout(timer);
+      receivedHeaders = true;
       const status = Number(h[":status"]) || 0;
       const out: Record<string, string> = {};
       for (const [k, v] of Object.entries(h)) {
@@ -132,16 +169,20 @@ export async function http2Get(
       try { controller.enqueue(new Uint8Array(chunk)); } catch { /* cancelled */ }
       if (controller.desiredSize !== null && controller.desiredSize <= 0) req.pause();
     });
+    req.on("aborted", () => fail(new Error("HTTP/2 stream aborted")));
     req.on("end", () => {
-      ended = true;
-      if (!done) { done = true; cleanup(); try { controller.close(); } catch { /* cancelled */ } }
+      if (!resolved && !done) { fail(new Error("Missing HTTP/2 response")); return; }
+      if (!done) { done = true; cleanup(true); try { controller.close(); } catch { /* cancelled */ } }
     });
     req.on("close", () => {
       if (!done) fail(new Error("HTTP/2 stream closed before response"));
-      else if (resolved && !ended) fail(new Error("HTTP/2 stream truncated"));
     });
     req.on("error", fail);
     req.end();
+  }).catch((error) => {
+    // An idle socket may have been closed by the CDN just before reuse.
+    if (cached && !receivedHeaders && !signal?.aborted) return http2Get(target, { ...opts, reuse: false });
+    throw error;
   });
 }
 

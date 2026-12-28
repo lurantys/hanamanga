@@ -17,15 +17,16 @@ const MEDIA_CACHE = "private, max-age=3600";
 type ForwardHeaders = { referer?: string | null; origin?: string | null; ua?: string | null; range?: string | null };
 
 /** fetch() that checks every redirect before following it. */
-async function safeFetch(target: URL, headers: Record<string, string>, redirects = 3): Promise<Response> {
+async function safeFetch(target: URL, headers: Record<string, string>, signal: AbortSignal, redirects = 3): Promise<Response> {
   await assertPublicHost(target);
-  const res = await fetch(target, { headers, redirect: "manual", signal: AbortSignal.timeout(30_000) });
+  const res = await fetch(target, { headers, redirect: "manual", signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]) });
   const location = res.headers.get("location");
   if (res.status < 300 || res.status >= 400 || !location || !redirects) return res;
-  return safeFetch(new URL(location, target), headers, redirects - 1);
+  await res.body?.cancel();
+  return safeFetch(new URL(location, target), headers, signal, redirects - 1);
 }
 
-async function fetchUpstream(target: URL, h: ForwardHeaders): Promise<Response> {
+async function fetchUpstream(target: URL, h: ForwardHeaders, signal: AbortSignal): Promise<Response> {
   // Minimal browser-like metadata only: some CDN hosts reject sec-fetch-* /
   // self-referer headers that the Miruro API path needs.
   const headers: Record<string, string> = { "User-Agent": h.ua || BROWSER_UA };
@@ -39,8 +40,9 @@ async function fetchUpstream(target: URL, h: ForwardHeaders): Promise<Response> 
   if (h.range) headers.Range = h.range;
   if (target.protocol === "https:") {
     try {
-      const res = await http2Get(target, { headers });
+      const res = await http2Get(target, { headers, signal, reuse: process.env.HANA_HLS_REUSE !== "0" });
       if (res.status < 200 || res.status >= 300) {
+        await res.body.cancel();
         return new Response(`upstream ${res.status}`, { status: 502 });
       }
       const r = new Response(res.body, { status: res.status });
@@ -49,11 +51,12 @@ async function fetchUpstream(target: URL, h: ForwardHeaders): Promise<Response> 
       }
       return r;
     } catch {
+      signal.throwIfAborted();
       // Hosts without HTTP/2 fall back to Node's fetch.
-      return safeFetch(target, headers);
+      return safeFetch(target, headers, signal);
     }
   }
-  return safeFetch(target, headers);
+  return safeFetch(target, headers, signal);
 }
 
 function proxyUrl(abs: URL, referer?: string | null, origin?: string | null, ua?: string | null): string {
@@ -91,11 +94,14 @@ export async function GET(req: Request) {
   const { as } = media;
   let upstream: Response;
   try {
-    upstream = await fetchUpstream(target, h);
+    upstream = await fetchUpstream(target, h, req.signal);
   } catch (e) {
     return new Response(`upstream fetch failed: ${e instanceof Error ? e.message : "unknown"}`, { status: 502 });
   }
-  if (!upstream.ok) return new Response(`upstream ${upstream.status}`, { status: 502 });
+  if (!upstream.ok) {
+    await upstream.body?.cancel();
+    return new Response(`upstream ${upstream.status}`, { status: 502 });
+  }
 
   const contentType = upstream.headers.get("content-type") || "";
 
@@ -153,17 +159,12 @@ export async function GET(req: Request) {
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
         if (head.length) controller.enqueue(head);
-        if (first.done) { controller.close(); return; }
-        (async () => {
-          try {
-            while (true) {
-              const next = await reader.read();
-              if (next.done) break;
-              if (next.value?.length) controller.enqueue(next.value);
-            }
-            controller.close();
-          } catch (e) { controller.error(e); }
-        })();
+        if (first.done) controller.close();
+      },
+      async pull(controller) {
+        const next = await reader.read();
+        if (next.done) controller.close();
+        else controller.enqueue(next.value);
       },
       cancel(reason) { return reader.cancel(reason); },
     });

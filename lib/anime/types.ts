@@ -12,6 +12,7 @@ export type Anime = {
   synonyms?: string[];
   description?: string | null;
   coverUrl?: string | null;
+  logoUrl?: string | null;
   bannerUrl?: string | null;
   genres: string[];
   averageScore?: number | null; // 0-100 from AniList
@@ -59,7 +60,7 @@ export type ExternalLink = { site: string; url: string; type?: string | null; co
 export function slimAnime(a: Anime): Anime {
   return {
     key: a.key, id: a.id, idMal: a.idMal, title: a.title, description: a.description,
-    coverUrl: a.coverUrl, bannerUrl: a.bannerUrl, genres: a.genres,
+    coverUrl: a.coverUrl, bannerUrl: a.bannerUrl, logoUrl: a.logoUrl, genres: a.genres,
     averageScore: a.averageScore, status: a.status, episodes: a.episodes,
     seasonYear: a.seasonYear, format: a.format, studio: a.studio,
   };

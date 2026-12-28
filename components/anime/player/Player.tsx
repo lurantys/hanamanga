@@ -94,6 +94,8 @@ export function Player(props: PlayerProps) {
   const nextId = useRef(1);
 
   const [playing, setPlaying] = useState(false);
+  const [frameReady, setFrameReady] = useState(false);
+  const [failedLogo, setFailedLogo] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [ended, setEnded] = useState(false);
@@ -126,6 +128,7 @@ export function Player(props: PlayerProps) {
     setCues([]);
     setSkip(null);
     setEnded(false);
+    setFrameReady(false);
     setStarted(false);
     setPlaying(false);
     setWaiting(false);
@@ -152,7 +155,7 @@ export function Player(props: PlayerProps) {
   const sources = tracks.find((t) => t.id === track)?.sources ?? [];
   const movie = isMovie(anime);
   const title = movie ? anime.title : episode.title || `Episode ${episode.number}`;
-  const loading = status === "loading" || (status === "ready" && !started);
+  const loading = status === "loading" || (status === "ready" && !frameReady);
   const active = !playing || scrubbing || menu !== null || drawer || loading || ended;
   const hidden = idle && !active;
 
@@ -398,10 +401,18 @@ export function Player(props: PlayerProps) {
       if (dead) return;
       // hls.js first even where the browser plays HLS itself: that is what makes quality and audio selectable.
       if (!isM3U8 || !HlsPlayer.isSupported()) { v.src = url; return; }
+      const device = navigator as Navigator & {
+        deviceMemory?: number;
+        connection?: { saveData?: boolean; effectiveType?: string; type?: string };
+      };
+      const network = device.connection;
+      const roomy = window.matchMedia("(pointer: fine)").matches && (device.deviceMemory ?? 8) >= 8
+        && !network?.saveData && network?.type !== "cellular"
+        && (!network?.effectiveType || network.effectiveType === "4g");
       hls = new HlsPlayer({
         startPosition: start || -1,
-        backBufferLength: 60,
-        maxBufferLength: 40,
+        backBufferLength: roomy ? 90 : 60,
+        maxBufferLength: roomy ? 60 : 40,
         abrEwmaDefaultEstimate: 6_000_000,
         manifestLoadingMaxRetry: 1,
         fragLoadingMaxRetry: 3,
@@ -618,6 +629,16 @@ export function Player(props: PlayerProps) {
   const qualityLabel = prefs.quality && levels.length ? `${levels.find((l) => l.index === pickLevel(levels, prefs.quality))?.height}p`
     : playingHeight ? `Auto · ${playingHeight}p` : "Auto";
   const showSkip = skip && started && !ended && !menu;
+  const titleArt = anime.logoUrl && failedLogo !== anime.logoUrl ? (
+    <Image unoptimized src={anime.logoUrl} alt="" width={500} height={200} loading="eager" fetchPriority="high" referrerPolicy="no-referrer"
+      onError={() => setFailedLogo(anime.logoUrl ?? null)}
+      className="h-auto max-h-[24vh] w-full object-contain drop-shadow-lg" />
+  ) : (
+    <div className="flex flex-col items-center gap-2 text-center">
+      <Image src="/logo-v2.png" alt="" width={48} height={48} />
+      <span className="line-clamp-2 text-balance text-lg font-extrabold text-white sm:text-3xl">{anime.title}</span>
+    </div>
+  );
   const still = episode.thumbnailUrl || anime.bannerUrl || anime.coverUrl;
   const chrome = "player-chrome absolute inset-x-0 z-20";
 
@@ -649,7 +670,8 @@ export function Player(props: PlayerProps) {
             const v = videoRef.current;
             if (loaded.current && v && !v.ended) { wantPlay.current = false; save(true); }
           }}
-          onPlaying={() => setWaiting(false)}
+          onLoadedData={() => setFrameReady(true)}
+          onPlaying={() => { setFrameReady(true); setWaiting(false); }}
           onCanPlay={() => setWaiting(false)}
           onWaiting={() => setWaiting(true)}
           onSeeked={() => sync()}
@@ -675,9 +697,12 @@ export function Player(props: PlayerProps) {
         />
 
         {/* Still while the first frame loads */}
-        <div aria-hidden className={`pointer-events-none absolute inset-0 transition-opacity duration-500 ${started ? "opacity-0" : "opacity-100"}`}>
-          {still && <Image key={still} src={still} alt="" fill sizes="100vw" referrerPolicy="no-referrer" className="object-cover opacity-45" />}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-black/60" />
+        <div aria-hidden className={`pointer-events-none absolute inset-0 grid place-items-center bg-black motion-safe:transition-opacity motion-safe:duration-300 ${loading ? "opacity-100" : "opacity-0"}`}>
+          {still && <Image key={still} src={still} alt="" fill sizes="100vw" referrerPolicy="no-referrer" className="object-cover opacity-25" />}
+          <div key={episode.number} className="relative w-1/2 max-w-sm">
+            <div className="player-title-base">{titleArt}</div>
+            <div className={loading ? "player-title-reveal absolute inset-0" : "absolute inset-0"}>{titleArt}</div>
+          </div>
         </div>
 
         <div className="absolute inset-0 z-10 touch-manipulation" {...surface} />
@@ -686,12 +711,6 @@ export function Player(props: PlayerProps) {
 
         {/* Centre: spinner, feedback, touch controls */}
         <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-          {status !== "error" && loading && (
-            <span className="player-spinner relative flex h-20 w-20 items-center justify-center text-red-500">
-              <LoadingIcon className="absolute inset-0 h-20 w-20" />
-              <Image src="/logo-v2.png" alt="" width={48} height={48} className="h-12 w-12 object-contain motion-safe:animate-pulse" />
-            </span>
-          )}
           {status === "ready" && !loading && waiting && <span className="player-spinner text-red-500"><LoadingIcon className="h-12 w-12" /></span>}
           {bezel && (
             <span key={bezel.id} aria-hidden onAnimationEnd={() => setBezel(null)} className="player-bezel absolute hidden h-20 w-20 items-center justify-center rounded-full bg-zinc-950/60 text-white sm:flex">

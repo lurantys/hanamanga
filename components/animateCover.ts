@@ -28,6 +28,7 @@ export function animateCover(anchor: HTMLAnchorElement, path: string) {
 
   const image = anchor.querySelector("img");
   const pixels = image?.complete && image.naturalWidth ? snapshot(image) : null;
+  const initialOpacity = pixels && image ? getComputedStyle(image).opacity : "1";
   const source = pixels && image ? image : anchor;
   const from = source.getBoundingClientRect();
   if (!from.width || from.bottom <= 0 || from.top >= innerHeight) return;
@@ -37,7 +38,6 @@ export function animateCover(anchor: HTMLAnchorElement, path: string) {
   piece.setAttribute("aria-hidden", "true");
   piece.style.cssText = "position:fixed;pointer-events:none;z-index:104;overflow:hidden;transform-origin:top left;background:#000";
   if (pixels) piece.append(pixels);
-  const color = getComputedStyle(anchor).backgroundColor;
 
   const events = new AbortController();
   const timeout = window.setTimeout(cancel, 3000);
@@ -76,25 +76,25 @@ export function animateCover(anchor: HTMLAnchorElement, path: string) {
     if (insetX > 1 || insetY > 1) {
       start.clipPath = `inset(${insetY}px ${insetX}px round ${12 / scale}px)`;
       end.clipPath = `inset(0px 0px round ${radius}px)`;
-    } else {
+    } else if (!toPlayer) {
       piece.style.boxShadow = "0 16px 36px #0006";
     }
     document.body.append(piece);
-    document.documentElement.setAttribute("data-moving-cover", "");
-    if (toPlayer) {
-      // The player shows the still dimmed until the video starts.
-      if (pixels) pixels.animate([{ opacity: 1 }, { opacity: 0.45 }], { duration: 480, fill: "forwards" });
-      else {
-        // Only a button: it opens up and clears, showing the player behind it.
-        piece.animate([{ backgroundColor: color }, { backgroundColor: "#000" }], { duration: 220, easing: "ease-out" });
-        piece.animate([{ opacity: 1 }, { opacity: 1, offset: 0.25 }, { opacity: 0 }], { duration: 520, fill: "forwards" });
-      }
+    document.documentElement.setAttribute("data-moving-cover", toPlayer ? "player" : "cover");
+    // Match the player's still before crossfading. Keep the expanding layer
+    // opaque until it covers the destination, even for a text-only CTA.
+    if (toPlayer && pixels) {
+      pixels.animate([{ opacity: initialOpacity }, { opacity: 0.25 }],
+        { duration: 440, easing: "ease-out", fill: "forwards" });
     }
-    const flight = piece.animate([start, end], { duration: toPlayer ? 620 : 560, easing: springEasing("--spring") });
+    const flight = piece.animate([start, end], {
+      duration: toPlayer ? 480 : 560,
+      easing: toPlayer ? "cubic-bezier(.22, 1, .36, 1)" : springEasing("--spring"),
+      fill: "both",
+    });
     flight.onfinish = () => {
       if (events.signal.aborted) return;
       document.documentElement.removeAttribute("data-moving-cover");
-      if (!pixels) return cancel();
       piece.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, fill: "forwards" }).onfinish = cancel;
     };
   });

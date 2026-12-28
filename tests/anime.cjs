@@ -99,11 +99,11 @@ function load(file, mocks = {}, globals = {}) {
     { type: 'TV', anilist_id: 172463, themoviedb_id: { tv: 95479 }, season: { tmdb: 1 }, episode_offset: { tmdb: 47 } },
     { type: 'TV', anilist_id: 145064, themoviedb_id: { tv: 95479 }, season: { tmdb: 2 } },
     { type: 'SPECIAL', anilist_id: 5, themoviedb_id: { tv: 95479 }, season: { tmdb: 0 } },
-    { type: 'TV', anilist_id: 113415, themoviedb_id: { tv: 95479 }, season: { tmdb: 1 } },
+    { type: 'TV', anilist_id: 113415, imdb_id: ['tt12343534'], themoviedb_id: { tv: 95479 }, season: { tmdb: 1 } },
     { type: 'MOVIE', anilist_id: 131573, themoviedb_id: { movie: [810693, 95479] } },
     { type: 'TV', themoviedb_id: { tv: 1 } }, { type: 'TV', anilist_id: 2 },
   ]);
-  assert.deepEqual(ids, { tv: { 95479: [113415, 3] }, movie: { 810693: [131573, 1], 95479: [131573, 1] }, tmdb: {
+  assert.deepEqual(ids, { imdb: { 113415: 'tt12343534' }, tv: { 95479: [113415, 3] }, movie: { 810693: [131573, 1], 95479: [131573, 1] }, tmdb: {
     172463: ['tv', 95479], 145064: ['tv', 95479], 5: ['tv', 95479], 113415: ['tv', 95479], 131573: ['movie', 810693] } });
 
   process.env.TMDB_ACCESS_TOKEN = 'test';
@@ -121,6 +121,11 @@ function load(file, mocks = {}, globals = {}) {
   assert.equal(card.key, 'al:113415', 'opens season 1');
   assert.deepEqual([card.status, card.episodes, card.genres], ['FINISHED', null, ['Action', 'Adventure']]);
   const old = { bannerUrl: 'old' };
+  const logos = [{ iso_639_1: 'ja', file_path: '/ja.png' }, { iso_639_1: 'en', file_path: '/en.png' }];
+  answers['/tv/95479'].images = { logos };
+  assert.equal((await withBackdrop({ id: 145064 })).logoUrl, 'https://image.tmdb.org/t/p/w500/en.png');
+  logos.pop();
+  assert.equal((await withBackdrop({ id: 145064 })).logoUrl, 'https://image.tmdb.org/t/p/w500/ja.png');
   assert.equal((await withBackdrop({ ...old, id: 145064 })).bannerUrl, 'https://image.tmdb.org/t/p/w1280/b.jpg', 'a later season uses its show artwork');
   assert.equal((await withBackdrop({ ...old, id: 131573 })).bannerUrl, 'old', 'a failing TMDB keeps the AniList banner');
   assert.equal((await withBackdrop({ ...old, id: 999 })).bannerUrl, 'old');

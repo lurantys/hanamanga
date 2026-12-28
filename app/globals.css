@@ -450,7 +450,11 @@ body {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  [data-moving-cover] [data-cover-slot] { visibility: hidden; }
+  [data-moving-cover="cover"] [data-cover-slot],
+  [data-moving-cover="player"] [data-player-slot] { visibility: hidden; }
+  .animate-nav-overlay:has([data-player-slot]) {
+    animation: sheet-fade-in 180ms ease-out both;
+  }
   [data-manga-details] h1,
   [data-anime-details] h1,
   .search-expanded a[href^="/anime/"],
@@ -706,6 +710,21 @@ body {
 .player-toast.inset-0 > * { animation: toast-in 480ms var(--spring-bouncy) backwards; }
 @keyframes drawer-in { from { translate: 100% 0; } }
 .player-drawer { animation: drawer-in 340ms cubic-bezier(.22, 1, .36, 1) both; }
+@media (prefers-reduced-motion: no-preference) {
+  .player-title-base { filter: grayscale(1) brightness(.42); }
+  .player-title-reveal {
+    mask-image: linear-gradient(to right, black 45%, transparent 55%);
+    mask-size: 225% 100%;
+    mask-repeat: no-repeat;
+    animation: player-title-fill 2.1s linear infinite;
+  }
+  @keyframes player-title-fill {
+    0%, 6% { mask-position: 100% 0; opacity: 1; }
+    76%, 87% { mask-position: 0 0; opacity: 1; }
+    100% { mask-position: 0 0; opacity: 0; }
+  }
+}
+
 .player-spinner { animation: sheet-fade-in 200ms ease-out 280ms both; }
 @keyframes countdown { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
 

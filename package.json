@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node tests/home-state.cjs && node tests/reader-loading.cjs && node tests/usage-routing.cjs && node tests/atsu-image-proxy.cjs && node tests/anilist-rate-limit.cjs && node tests/recommendations.cjs && node tests/anime.cjs && node tests/anime-sync.cjs && node tests/share-cards.cjs",
+    "test": "node tests/home-state.cjs && node tests/reader-loading.cjs && node tests/usage-routing.cjs && node tests/atsu-image-proxy.cjs && node tests/anilist-rate-limit.cjs && node tests/recommendations.cjs && node tests/anime.cjs && node tests/anime-hls.cjs && node tests/anime-sync.cjs && node tests/share-cards.cjs",
     "test:loading-ui": "node tests/loading-ui.cjs"
   },
   "dependencies": {

@@ -5,6 +5,7 @@ import { RelatedRow } from "@/components/anime/RelatedRow";
 import { WatchExperience } from "@/components/anime/WatchExperience";
 import { fetchAnimeByKey, withBackdrop } from "@/lib/anime/catalog";
 import { ANIME_NOT_FOUND, animeMetadata } from "@/lib/anime/metadata";
+import { watchLogo } from "@/lib/anime/id-map";
 import { getEpisodes } from "@/lib/anime/stream";
 import { slimAnime, truncate, watchTitle } from "@/lib/anime/types";
 import { pathWith } from "@/lib/share/metadata";
@@ -32,9 +33,10 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 export default async function WatchPage({ params }: Props) {
   const anime = await load(params);
   if (!anime) notFound();
+  const [episodes, logoUrl] = await Promise.all([getEpisodes(anime), anime.logoUrl ?? watchLogo(anime.id)]);
   return (
     <>
-      <WatchExperience anime={slimAnime(anime)} episodes={await getEpisodes(anime)} />
+      <WatchExperience anime={{ ...slimAnime(anime), logoUrl }} episodes={episodes} />
       <div className="mx-auto w-full max-w-[1680px] space-y-8 py-12 sm:py-14">
         <RelatedRow anime={anime} />
         {!!anime.recommendations?.length && <AnimeRow title="More Like This" anime={anime.recommendations} />}

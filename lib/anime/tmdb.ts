@@ -28,6 +28,8 @@ export function tmdbCanList(o: ListOptions): boolean {
 type Genre = { id: number; name: string };
 type Item = { id: number; vote_average?: number };
 type Details = Item & {
+  images?: { logos?: { iso_639_1: string | null; file_path: string }[] };
+  logoPath?: string;
   name?: string; title?: string; original_name?: string; original_title?: string;
   overview?: string; poster_path?: string | null; backdrop_path?: string | null;
   genres?: Genre[]; first_air_date?: string; release_date?: string; status?: string; runtime?: number | null;
@@ -54,9 +56,16 @@ const fetchList = stableCache(
 );
 
 const fetchDetails = stableCache(
-  async (type: "tv" | "movie", id: number): Promise<Details> => {
-    const d = (await request(`/${type}/${id}`, {})) as Details;
+  async (type: "tv" | "movie", id: number, artwork = false): Promise<Details> => {
+    const d = (await request(`/${type}/${id}`, artwork ? {
+      append_to_response: "images", include_image_language: "en,ja,null",
+    } : {})) as Details;
+    const logos = d.images?.logos ?? [];
+    const logo = ["en", "ja", null].map(lang => logos.find(
+      image => image.iso_639_1 === lang && /^\/[\w-]+\.png$/i.test(image.file_path),
+    )).find(Boolean);
     return {
+      logoPath: logo?.file_path,
       id: d.id, name: d.name ?? d.title, original_name: d.original_name ?? d.original_title, overview: d.overview,
       poster_path: d.poster_path, backdrop_path: d.backdrop_path, genres: d.genres, vote_average: d.vote_average,
       first_air_date: d.first_air_date ?? d.release_date, status: d.status, runtime: d.runtime,
@@ -104,14 +113,19 @@ export async function withBackdrop(anime: Anime): Promise<Anime> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const find = async () => {
     const match = (await loadIdMap()).tmdb[anime.id];
-    return match ? (await fetchDetails(...match)).backdrop_path : null;
+    return match ? fetchDetails(...match, true) : null;
   };
-  const path = await Promise.race([
+  const artwork = await Promise.race([
     find().catch(() => null),
     new Promise<null>((resolve) => { timer = setTimeout(resolve, 1_500, null); }),
   ]);
   clearTimeout(timer);
-  return path ? { ...anime, bannerUrl: `${IMG}/w1280${path}` } : anime;
+  if (!artwork) return anime;
+  return {
+    ...anime,
+    bannerUrl: artwork.backdrop_path ? IMG + "/w1280" + artwork.backdrop_path : anime.bannerUrl,
+    logoUrl: artwork.logoPath ? IMG + "/w500" + artwork.logoPath : anime.logoUrl,
+  };
 }
 
 const daysAgo = (days: number) => new Date(Date.now() - days * DAY * 1000).toISOString().slice(0, 10);

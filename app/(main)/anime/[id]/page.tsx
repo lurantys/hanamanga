@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Image from "next/image";
-import Link from "next/link";
+import { GenreTags, Studio } from "@/components/anime/AnimeMetadata";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { AnimeRow } from "@/components/anime/AnimeRow";
@@ -30,28 +30,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!anime) return ANIME_NOT_FOUND;
   return animeMetadata(`/anime/${anime.key}`, `${anime.title} | Hana`,
     truncate(anime.description) || `Watch ${anime.title} on Hana.`);
-}
-
-const LABEL = "text-[11px] font-semibold uppercase tracking-widest text-zinc-500";
-const CHIP = "rounded-full border border-white/10 bg-zinc-800/60 font-medium text-zinc-200 transition-colors duration-200 hover:bg-zinc-700/60 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70";
-
-function Studio({ anime }: { anime: Anime }) {
-  if (!anime.studio) return null;
-  return (
-    <p className="text-sm text-zinc-200">
-      <span className={`${LABEL} mr-2`}>Studio</span>
-      {anime.studioId ? (
-        <Link
-          href={`/anime/search?studio=${anime.studioId}`}
-          prefetch={false}
-          aria-label={`View anime by ${anime.studio}`}
-          className="rounded-sm underline decoration-white/20 underline-offset-4 transition-colors hover:text-white hover:decoration-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-        >
-          {anime.studio}
-        </Link>
-      ) : anime.studio}
-    </p>
-  );
 }
 
 async function Episodes({ anime }: { anime: Anime }) {
@@ -110,11 +88,6 @@ export default async function AnimePage({ params }: Props) {
     anime.popularity ? `${anime.popularity.toLocaleString("en-US")} fans` : null,
   ].filter(Boolean) as string[];
 
-  const genres = anime.genres.map((genre) => (
-    <Link key={genre} href={`/anime/browse?genres=${encodeURIComponent(genre)}`} prefetch={false} className={`${CHIP} px-3 py-1 text-xs hover:border-red-400/40`}>
-      {genre}
-    </Link>
-  ));
   const links: ExternalLink[] = [
     ...(trailer ? [{ site: "Trailer", url: trailer, type: "TRAILER", color: "#ef4444" }] : []),
     ...(anime.externalLinks ?? []),
@@ -161,7 +134,7 @@ export default async function AnimePage({ params }: Props) {
             <ExpandableDescription text={description} className="text-left text-sm leading-relaxed text-zinc-300" />
           </div>
         )}
-        {genres.length > 0 && <div className="mt-5 flex flex-wrap justify-center gap-1.5">{genres}</div>}
+        {anime.genres.length > 0 && <div className="mt-5 flex flex-wrap justify-center gap-1.5"><GenreTags anime={anime} /></div>}
         <div className="mx-auto mt-6 space-y-3 rounded-2xl border border-white/[0.06] bg-white/[0.03] px-4 py-4 text-center">
           <Studio anime={anime} />
           <ExternalLinks links={links} className="justify-center" />
@@ -194,7 +167,7 @@ export default async function AnimePage({ params }: Props) {
             </div>
             <div className="border-t border-white/[0.06]" />
             {description && <ExpandableDescription text={description} className="max-w-2xl text-sm leading-relaxed text-zinc-300" />}
-            {genres.length > 0 && <div className="flex flex-wrap gap-1.5">{genres}</div>}
+            {anime.genres.length > 0 && <div className="flex flex-wrap gap-1.5"><GenreTags anime={anime} /></div>}
             <div className="space-y-3">
               <Studio anime={anime} />
               <ExternalLinks links={links} />

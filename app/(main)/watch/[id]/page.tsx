@@ -36,7 +36,7 @@ export default async function WatchPage({ params }: Props) {
   const [episodes, logoUrl] = await Promise.all([getEpisodes(anime), anime.logoUrl ?? watchLogo(anime.id)]);
   return (
     <>
-      <WatchExperience anime={{ ...slimAnime(anime), logoUrl }} episodes={episodes} />
+      <WatchExperience anime={{ ...slimAnime(anime), studioId: anime.studioId, logoUrl }} episodes={episodes} />
       <div className="mx-auto w-full max-w-[1680px] space-y-8 py-12 sm:py-14">
         <RelatedRow anime={anime} />
         {!!anime.recommendations?.length && <AnimeRow title="More Like This" anime={anime.recommendations} />}

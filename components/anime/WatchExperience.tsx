@@ -1,6 +1,6 @@
 "use client";
 
-import { Segments } from "@/components/Segments";
+import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -12,11 +12,12 @@ import { focusRing } from "@/lib/ui";
 import { HeaderNav } from "@/components/HeaderNav";
 import { SectionToggle } from "@/components/SectionToggle";
 import { formatAirDate } from "./EpisodeList";
+import { GenreTags, Studio } from "./AnimeMetadata";
 import { ExpandableDescription } from "./ExpandableDescription";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
 import { LibraryButton } from "./LibraryButton";
 import { EpisodeRail } from "./player/EpisodeRail";
-import { Player, TRACK_LABEL } from "./player/Player";
+import { Player } from "./player/Player";
 
 type Result = { key: string; data?: Playback; error?: string };
 
@@ -96,8 +97,8 @@ export function WatchExperience({ anime, episodes }: { anime: Anime; episodes: E
   };
 
   const meta = [
-    formatAirDate(episode.airedOn),
-    episode.durationSeconds ? `${Math.round(episode.durationSeconds / 60)} min` : null,
+    formatAirDate(episode.airedOn) || anime.seasonYear,
+    episode.durationSeconds ? `${Math.round(episode.durationSeconds / 60)} min` : anime.duration ? `${anime.duration} min` : null,
     episode.filler ? "Filler" : null,
   ].filter(Boolean).join(" · ");
   const list = (className: string) => (
@@ -122,7 +123,7 @@ export function WatchExperience({ anime, episodes }: { anime: Anime; episodes: E
           <Player
             anime={anime} episode={episode} episodes={episodes} prev={prev} next={next}
             status={status} error={ready?.error ?? "None of the servers responded. They may be busy right now."}
-            tracks={tracks} track={track?.id ?? "ssub"} source={source} skips={ready?.data?.skips} notice={notice}
+            failedIds={failedIds} tracks={tracks} track={track?.id ?? "ssub"} source={source} skips={ready?.data?.skips} notice={notice}
             theater={theater} onTheater={() => setTheater((v) => !v)}
             onTrack={(id) => setPrefs({ track: id })} onSource={pickSource} onSourceFailed={onSourceFailed}
             onRetry={retry} onEpisode={select}
@@ -130,15 +131,30 @@ export function WatchExperience({ anime, episodes }: { anime: Anime; episodes: E
 
           <div className="px-5 pt-5 sm:px-0">
             <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
-              <div key={episode.number} className="collection-reveal min-w-0 flex-1 basis-80">
-                <p className="mb-1.5 flex min-w-0 items-center gap-2 text-sm">
-                  <Link href={`/anime/${anime.key}`} className={`flex min-w-0 items-center gap-1 rounded font-semibold text-red-400 transition-colors hover:text-red-300 ${focusRing}`}>
-                    <ChevronLeftIcon className="h-4 w-4 shrink-0" /><span className="truncate">{movie ? "Movie details" : anime.title}</span>
-                  </Link>
-                  {!movie && <span className="shrink-0 text-zinc-500">Episode {episode.number}{episodes.length > 1 ? ` of ${episodes.length.toLocaleString("en-US")}` : ""}</span>}
-                </p>
-                <h1 className="text-xl font-extrabold tracking-tight text-white md:text-2xl">{movie ? anime.title : episode.title || `Episode ${episode.number}`}</h1>
-                <p className="mt-1 text-sm text-zinc-500">{meta || [formatLabel(anime.format), statusLabel(anime.status), anime.seasonYear].filter(Boolean).join(" · ")}</p>
+              <div key={episode.number} className={`collection-reveal grid min-w-0 flex-1 items-center gap-x-3 gap-y-3 sm:gap-x-4 lg:grid-rows-[auto_1fr] lg:items-start 2xl:gap-x-6 ${anime.coverUrl ? "grid-cols-[auto_minmax(0,1fr)]" : "grid-cols-1"} ${movie ? "basis-80" : "basis-[28rem]"}`}>
+                {anime.coverUrl && (
+                  <div className="relative h-21 w-14 lg:row-span-2 sm:h-27 sm:w-18 lg:h-36 lg:w-24 2xl:h-48 2xl:w-32 min-[120rem]:h-60 min-[120rem]:w-40">
+                    <Image src={anime.coverUrl} alt="" fill sizes="(min-width: 1920px) 160px, (min-width: 1536px) 128px, (min-width: 1024px) 96px, (min-width: 640px) 72px, 56px" referrerPolicy="no-referrer" className="pointer-events-none scale-125 object-cover opacity-25 blur-2xl" />
+                    <Image src={anime.coverUrl} alt="" fill sizes="(min-width: 1920px) 160px, (min-width: 1536px) 128px, (min-width: 1024px) 96px, (min-width: 640px) 72px, 56px" referrerPolicy="no-referrer" className="rounded-lg object-cover ring-1 ring-white/10" />
+                  </div>
+                )}
+                <div className="relative min-w-0 flex-1">
+                  <p className="mb-1.5 flex min-w-0 items-center gap-2 text-sm">
+                    <Link href={`/anime/${anime.key}`} className={`flex min-w-0 items-center gap-1 rounded font-semibold text-red-400 transition-colors hover:text-red-300 ${focusRing}`}>
+                      <ChevronLeftIcon className="h-4 w-4 shrink-0" /><span className="truncate">{movie ? "Movie details" : anime.title}</span>
+                    </Link>
+                    {!movie && <span className="shrink-0 text-zinc-500">Episode {episode.number}{episodes.length > 1 ? ` of ${episodes.length.toLocaleString("en-US")}` : ""}</span>}
+                  </p>
+                  <h1 className="text-xl font-extrabold tracking-tight text-white md:text-2xl">{movie ? anime.title : episode.title || `Episode ${episode.number}`}</h1>
+                  <p className="mt-1 text-sm text-zinc-500">{meta || [formatLabel(anime.format), statusLabel(anime.status), anime.seasonYear].filter(Boolean).join(" · ")}</p>
+                </div>
+                <div className="col-span-full min-w-0 max-w-3xl space-y-3 lg:col-span-1">
+                  {episode.synopsis && <ExpandableDescription text={episode.synopsis} className="text-sm leading-relaxed text-zinc-300" />}
+                  {anime.genres.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5"><GenreTags anime={anime} /></div>
+                  )}
+                  <Studio anime={anime} />
+                </div>
               </div>
               <div className="flex items-center gap-2">
                 <LibraryButton anime={anime} />
@@ -150,54 +166,6 @@ export function WatchExperience({ anime, episodes }: { anime: Anime; episodes: E
                 )}
               </div>
             </div>
-            {episode.synopsis && (
-              <ExpandableDescription key={episode.number} text={episode.synopsis} className="mt-4 max-w-3xl text-sm leading-relaxed text-zinc-300" />
-            )}
-
-            <section aria-label="Servers" className="mt-6 rounded-2xl border border-white/10 bg-zinc-900/60 p-4 sm:p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-sm font-bold text-white">Servers</h2>
-                  <p className="mt-0.5 text-xs text-zinc-500">Hana switches by itself when one stops responding.</p>
-                </div>
-                {tracks.length > 0 && (
-                  <Segments className="flex rounded-full border border-white/10 bg-zinc-900/60 p-1">
-                    {tracks.map((t) => (
-                      <button
-                        key={t.id} type="button" aria-pressed={t.id === track?.id} onClick={() => setPrefs({ track: t.id })}
-                        className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition duration-200 active:scale-[0.97] sm:text-sm sm:font-medium ${focusRing} ${
-                          t.id === track?.id ? "" : "text-zinc-300 hover:bg-zinc-800 hover:text-white"
-                        }`}
-                      >
-                        {TRACK_LABEL[t.id]}
-                      </button>
-                    ))}
-                  </Segments>
-                )}
-              </div>
-              <div key={track?.id ?? status} className="collection-reveal mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
-                {!ready && Array.from({ length: 4 }, (_, i) => <div key={i} className="h-[58px] rounded-xl bg-zinc-800/70 motion-safe:animate-pulse" />)}
-                {track?.sources.map((s) => {
-                  const active = s.id === source?.id;
-                  const down = failedIds.includes(s.id);
-                  return (
-                    <button
-                      key={s.id} type="button" aria-pressed={active} onClick={() => pickSource(s.id)}
-                      className={`flex items-center gap-3 rounded-xl border p-2.5 text-left transition duration-200 active:scale-[0.97] ${focusRing} ${
-                        active ? "border-red-400/50 bg-red-500/12" : "border-white/10 bg-zinc-800/40 hover:border-white/25 hover:bg-zinc-800/80"
-                      } ${down ? "opacity-50" : ""}`}
-                    >
-                      <span aria-hidden className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-base transition-colors duration-200 ${active ? "bg-red-500 text-white" : "bg-white/[0.06] text-red-300"}`}>{s.kanji}</span>
-                      <span className="min-w-0">
-                        <span className={`block truncate text-sm font-semibold ${active ? "text-white" : "text-zinc-200"}`}>{s.name}</span>
-                        <span className="block truncate text-[11px] text-zinc-500">{down ? "Not responding" : active ? "Playing" : `via ${s.provider}`}</span>
-                      </span>
-                    </button>
-                  );
-                })}
-                {status === "error" && !track && <p className="col-span-full text-sm text-zinc-500">No servers found for this {movie ? "movie" : "episode"}.</p>}
-              </div>
-            </section>
           </div>
 
           {episodes.length > 1 && (

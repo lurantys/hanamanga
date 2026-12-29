@@ -61,6 +61,7 @@ export type PlayerProps = {
   onTrack: (track: TrackId) => void;
   onSource: (id: string) => void;
   onSourceFailed: (id: string, hadPlayed: boolean) => void;
+  failedIds: readonly string[];
   onRetry: () => void;
   onEpisode: (episode: number) => void;
 };
@@ -824,7 +825,12 @@ export function Player(props: PlayerProps) {
           <div role="alert" className="player-toast absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-black/70 px-6 text-center">
             <p className="text-base font-extrabold text-white sm:text-xl">This {movie ? "movie" : "episode"} won’t load</p>
             <p className="max-w-sm text-xs leading-relaxed text-zinc-400 sm:text-sm">{props.error}</p>
-            <button type="button" onClick={props.onRetry} className={`${ctaPrimary} mt-1`}><ReplayIcon className="h-4 w-4" />Try again</button>
+            <div className="mt-1 flex flex-wrap justify-center gap-2">
+              <button type="button" onClick={props.onRetry} className={ctaPrimary}><ReplayIcon className="h-4 w-4" />Try again</button>
+              {sources.length > 0 && (
+                <button type="button" onClick={() => openPage("server")} className="rounded-full bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/20">Switch server</button>
+              )}
+            </div>
           </div>
         )}
 
@@ -839,7 +845,7 @@ export function Player(props: PlayerProps) {
                 <MenuRow icon={<GaugeIcon className="h-4 w-4" />} label="Speed" value={prefs.speed === 1 ? "Normal" : `${prefs.speed}×`} onClick={() => openPage("speed")} />
                 <MenuRow icon={<SubtitlesIcon className="h-4 w-4" />} label="Subtitles" value={subtitle?.label ?? "Off"} onClick={() => openPage("subtitles")} />
                 <MenuRow icon={<AudioIcon className="h-4 w-4" />} label="Audio" value={audio.list.find((a) => a.index === audio.active)?.key ?? TRACK_LABEL[track]} onClick={() => openPage("audio")} />
-                <MenuRow icon={<ServerIcon className="h-4 w-4" />} label="Server" value={source?.name} onClick={() => openPage("server")} />
+                <MenuRow icon={<ServerIcon className="h-4 w-4" />} label="Playback server" value={source?.name} onClick={() => openPage("server")} />
                 <div role="separator" className="my-1.5 h-px bg-white/10" />
                 {!movie && <MenuToggle label="Autoplay next episode" checked={prefs.autoplayNext} onChange={(autoplayNext) => setPrefs({ autoplayNext })} />}
                 <MenuToggle label="Skip openings automatically" checked={prefs.autoSkip} onChange={(autoSkip) => setPrefs({ autoSkip })} />
@@ -917,9 +923,9 @@ export function Player(props: PlayerProps) {
             )}
             {menu.page === "server" && (
               <>
-                <MenuHeader title="Server" onBack={() => openPage("root", true)} />
+                <MenuHeader title="Playback server" onBack={() => openPage("root", true)} />
                 {sources.map((s) => (
-                  <MenuOption key={s.id} selected={s.id === source?.id} onClick={() => props.onSource(s.id)} badge={<span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/[0.06] text-sm text-red-300">{s.kanji}</span>}>{s.name}</MenuOption>
+                  <MenuOption key={s.id} selected={s.id === source?.id} hint={props.failedIds.includes(s.id) ? "Not responding" : s.provider} onClick={() => { props.onSource(s.id); setMenu(null); }} badge={<span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/[0.06] text-sm text-red-300">{s.kanji}</span>}>{s.name}</MenuOption>
                 ))}
               </>
             )}

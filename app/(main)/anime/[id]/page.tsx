@@ -1,3 +1,4 @@
+import { SeasonBadge } from "@/components/anime/SeasonBadge";
 import { AnimeTitleArt } from "@/components/anime/AnimeHeroTitle";
 import { Adaptations } from "@/components/Adaptations";
 import { cache, Suspense } from "react";
@@ -131,6 +132,7 @@ export default async function AnimePage({ params }: Props) {
           </h1>
           <div className="flex flex-wrap items-center justify-center gap-2 md:justify-start">
             <span className={`rounded-md px-2.5 py-1 text-sm font-bold ${badge}`}>{rating ? `${rating.toFixed(1)} / 10` : "New"}</span>
+            <SeasonBadge anime={anime} />
             <span className="rounded-md border border-white/15 px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-zinc-200">{statusLabel(anime.status)}</span>
           </div>
           <div className="flex flex-wrap justify-center gap-3 md:justify-start">

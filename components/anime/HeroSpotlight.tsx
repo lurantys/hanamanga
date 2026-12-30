@@ -1,5 +1,6 @@
 "use client";
 
+import { SeasonBadge } from "@/components/anime/SeasonBadge";
 import { AnimeHeroTitle } from "./AnimeHeroTitle";
 import Image from "next/image";
 import Link from "next/link";
@@ -109,6 +110,7 @@ export function HeroSpotlight({ initial }: { initial: Anime }) {
                   {match} / 10
                 </span>
               ) : null}
+              <SeasonBadge anime={anime} pill />
               <span className="rounded-full border border-white/10 bg-white/[0.06] px-3 py-1 text-xs font-semibold uppercase tracking-wide text-zinc-100 backdrop-blur-md">
                 {statusLabel(anime.status)}
               </span>
@@ -180,6 +182,7 @@ export function HeroSpotlight({ initial }: { initial: Anime }) {
                     </span>
                   </span>
                 ) : null}
+                <SeasonBadge anime={anime} />
                 <span className="rounded-md border border-white/15 bg-zinc-950/70 px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-zinc-200">
                   {statusLabel(anime.status)}
                 </span>

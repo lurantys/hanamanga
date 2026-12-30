@@ -47,6 +47,7 @@ export function WatchExperience({ anime, episodes }: { anime: Anime; episodes: E
   const refreshedAt = useRef(0);
 
   const key = `${episode.number}:${attempt}`;
+  const [lookup, setLookup] = useState({ key, progress: 0 });
   const ready = result?.key === key ? result : null;
   const failedIds = failed.key === key ? failed.ids : [];
 
@@ -54,8 +55,27 @@ export function WatchExperience({ anime, episodes }: { anime: Anime; episodes: E
     const controller = new AbortController();
     const qs = new URLSearchParams({ id: anime.key, episode: String(episode.number) });
     if (attempt) qs.set("fresh", "1");
-    fetch(`/api/anime/stream?${qs}`, { signal: controller.signal })
+    fetch(`/api/anime/stream?${qs}`, { signal: controller.signal, headers: { Accept: "application/x-ndjson" } })
       .then(async (res) => {
+        if (res.body && res.headers.get("content-type")?.includes("application/x-ndjson")) {
+          const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+          let pending = "";
+          while (true) {
+            const { value, done } = await reader.read();
+            if (controller.signal.aborted) return;
+            if (done) throw new Error("Incomplete stream lookup");
+            const lines = (pending + value).split("\n");
+            pending = lines.pop()!;
+            for (const line of lines) {
+              const event = JSON.parse(line) as Playback | { progress: number } | { error: string };
+              if ("progress" in event) setLookup({ key, progress: event.progress });
+              else {
+                setResult("error" in event ? { key, error: event.error } : { key, data: event });
+                return;
+              }
+            }
+          }
+        }
         const json = (await res.json()) as Playback & { error?: string };
         setResult(res.ok ? { key, data: json } : { key, error: json.error });
       })
@@ -122,6 +142,7 @@ export function WatchExperience({ anime, episodes }: { anime: Anime; episodes: E
         <div className="min-w-0">
           <Player
             anime={anime} episode={episode} episodes={episodes} prev={prev} next={next}
+            lookupProgress={lookup.key === key ? lookup.progress : 0}
             status={status} error={ready?.error ?? "None of the servers responded. They may be busy right now."}
             failedIds={failedIds} tracks={tracks} track={track?.id ?? "ssub"} source={source} skips={ready?.data?.skips} notice={notice}
             theater={theater} onTheater={() => setTheater((v) => !v)}

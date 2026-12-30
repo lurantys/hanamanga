@@ -48,6 +48,7 @@ export type PlayerProps = {
   episodes: EpisodeInfo[];
   prev: number | null;
   next: EpisodeInfo | null;
+  lookupProgress: number;
   status: "loading" | "ready" | "error";
   error?: string;
   tracks: Playback["tracks"];
@@ -95,6 +96,7 @@ export function Player(props: PlayerProps) {
   const nextId = useRef(1);
 
   const [playing, setPlaying] = useState(false);
+  const [loadProgress, setLoadProgress] = useState(0);
   const [frameReady, setFrameReady] = useState(false);
   const [failedLogo, setFailedLogo] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
@@ -130,6 +132,7 @@ export function Player(props: PlayerProps) {
     setSkip(null);
     setEnded(false);
     setFrameReady(false);
+    setLoadProgress(0);
     setStarted(false);
     setPlaying(false);
     setWaiting(false);
@@ -157,6 +160,7 @@ export function Player(props: PlayerProps) {
   const movie = isMovie(anime);
   const title = movie ? anime.title : episode.title || `Episode ${episode.number}`;
   const loading = status === "loading" || (status === "ready" && !frameReady);
+  const logoFill = frameReady ? 100 : source ? Math.max(40, loadProgress) : props.lookupProgress;
   const active = !playing || scrubbing || menu !== null || drawer || loading || ended;
   const hidden = idle && !active;
 
@@ -382,6 +386,12 @@ export function Player(props: PlayerProps) {
     let hls: Hls | null = null;
     let recoveries = 0;
     let failed = false;
+    // Milestones describe startup, not the download of the whole episode.
+    let sample: number | undefined;
+    let firstSegmentLoaded = false;
+    const advance = (percent: number) => {
+      if (!dead && !failed) setLoadProgress(previous => Math.max(previous, percent));
+    };
     const start = resumePoint();
     const fail = () => {
       if (dead || failed) return;
@@ -391,6 +401,7 @@ export function Player(props: PlayerProps) {
     const ready = () => {
       if (dead) return;
       if (!hls && start) v.currentTime = start;
+      advance(hls ? 90 : 60);
       onReady();
     };
     v.addEventListener("loadedmetadata", ready);
@@ -420,7 +431,22 @@ export function Player(props: PlayerProps) {
       });
       hlsRef.current = hls;
       const E = HlsPlayer.Events;
-      hls.on(E.MANIFEST_PARSED, () => onLevels(hls!));
+      hls.on(E.MANIFEST_PARSED, () => { advance(48); onLevels(hls!); });
+      hls.on(E.LEVEL_LOADED, () => advance(55));
+      hls.on(E.FRAG_LOADING, (_, { frag }) => {
+        if (firstSegmentLoaded || frag.type !== "main" || frag.sn === "initSegment") return;
+        window.clearInterval(sample);
+        sample = window.setInterval(() => {
+          const { loaded, total } = frag.stats;
+          if (total > 0) advance(55 + Math.floor(25 * Math.min(1, loaded / total)));
+        }, 100);
+      });
+      hls.on(E.FRAG_LOADED, (_, { frag }) => {
+        if (firstSegmentLoaded || frag.type !== "main" || frag.sn === "initSegment") return;
+        firstSegmentLoaded = true;
+        window.clearInterval(sample);
+        advance(80);
+      });
       hls.on(E.AUDIO_TRACKS_UPDATED, () => onAudioTracks(hls!));
       hls.on(E.LEVEL_SWITCHED, (_e, data) => setPlayingHeight(nominalHeight(hls?.levels[data.level])));
       hls.on(E.ERROR, (_e, data) => {
@@ -437,6 +463,7 @@ export function Player(props: PlayerProps) {
     return () => {
       dead = true;
       window.clearTimeout(giveUp);
+      window.clearInterval(sample);
       loaded.current = false;
       v.removeEventListener("loadedmetadata", ready);
       v.removeEventListener("error", onVideoError);
@@ -702,7 +729,12 @@ export function Player(props: PlayerProps) {
           {still && <Image key={still} src={still} alt="" fill sizes="100vw" referrerPolicy="no-referrer" className="object-cover opacity-25" />}
           <div key={episode.number} className="relative w-1/2 max-w-sm">
             <div className="player-title-base">{titleArt}</div>
-            <div className={loading ? "player-title-reveal absolute inset-0" : "absolute inset-0"}>{titleArt}</div>
+            <div
+              className="absolute inset-0 motion-safe:transition-[clip-path] motion-safe:duration-300"
+              style={{ clipPath: `inset(0 ${100 - logoFill}% 0 0)` }}
+            >
+              {titleArt}
+            </div>
           </div>
         </div>
 

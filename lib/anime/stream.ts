@@ -155,10 +155,11 @@ async function consumetPlayback(base: string, anime: Anime, episode: number): Pr
   return { tracks: [sub, dub].flatMap((r) => (r.status === "fulfilled" && r.value.sources.length ? [r.value] : [])) };
 }
 
-export async function getPlayback(key: string, episode: number, fresh = false): Promise<Playback> {
+export async function getPlayback(key: string, episode: number, fresh = false, report?: (progress: number) => void): Promise<Playback> {
   const anime = await fetchAnimeByKey(key);
   if (!anime) throw new Error("This title could not be loaded");
 
+  report?.(12);
   if (usesTestStreams()) {
     const streams = TEST_STREAMS.map((url) => ({ url, isM3U8: true, provider: "test", server: "sample", subtitles: [] }));
     return { test: true, tracks: [{ id: "ssub", sources: toSources(streams) }] };
@@ -171,10 +172,12 @@ export async function getPlayback(key: string, episode: number, fresh = false): 
   } else {
     const id = await miruroLookup(anime);
     if (!id) throw new Error("No stream source has this title yet");
+    report?.(24);
     const tracks = await getMiruroPlayback(id, episode, fresh);
     playback = { tracks: tracks.map((t) => ({ id: t.track, sources: toSources(t.streams) })) };
   }
   if (!playback.tracks.length) throw new Error(`No server has episode ${episode} yet`);
+  report?.(35);
   const complete = playback.tracks.every((t) => t.sources.every((s) => s.skips.some((k) => k.kind === "ending")));
   if (!complete && anime.idMal) playback.skips = await fetchAniSkips(anime.idMal, episode);
   const order: TrackId[] = ["ssub", "sub", "dub"];

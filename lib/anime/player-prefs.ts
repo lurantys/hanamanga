@@ -18,6 +18,7 @@ export type PlayerPrefs = {
   /** Preferred height; 0 = automatic. */
   quality: number;
   track: TrackId;
+  audioLanguage: { lang: string; name: string } | null;
   source: string | null;
   /** Subtitle id per audio kind, so dubs can stay subtitle-free. "off" hides them. */
   subtitles: { sub: string; dub: string };
@@ -32,7 +33,7 @@ export type PlayerPrefs = {
 
 export const DEFAULT_STYLE: SubtitleStyle = { size: 1, color: "white", background: "shadow", lift: 0 };
 export const DEFAULTS: PlayerPrefs = {
-  volume: 1, muted: false, speed: 1, quality: 0, track: "ssub", source: null,
+  volume: 1, muted: false, speed: 1, quality: 0, track: "ssub", audioLanguage: null, source: null,
   subtitles: { sub: "english", dub: "off" }, style: DEFAULT_STYLE,
   autoplayNext: true, autoSkip: false, ambient: true, upscale: "off", upscaleTo: 0,
 };
@@ -48,3 +49,25 @@ export function getPrefs(): PlayerPrefs {
 }
 export const setPrefs = (patch: Partial<PlayerPrefs>) => write(accountKey(PLAYER), { ...getPrefs(), ...patch });
 export const usePrefs = () => useSyncExternalStore(subscribe, getPrefs, () => DEFAULTS);
+
+// HLS rendition indices and labels vary between providers and quality groups.
+export function audioLanguage(lang: string | undefined, name: string) {
+  const code = lang?.trim().toLowerCase().split(/[-_]/)[0];
+  if (code === "eng" || code === "en" || code === "english") return "en";
+  if (code === "jpn" || code === "ja" || code === "japanese") return "ja";
+  if (code && code !== "und") return code;
+  if (/\b(en|eng|english)\b/i.test(name)) return "en";
+  if (/\b(ja|jpn|japanese)\b/i.test(name)) return "ja";
+  return name.trim().toLowerCase();
+}
+
+export function preferredAudio(prefs: PlayerPrefs) {
+  return prefs.audioLanguage?.lang ?? (prefs.track === "dub" ? "en" : "ja");
+}
+
+export function preferredTrack<T extends { id: TrackId }>(tracks: T[], id: TrackId) {
+  return tracks.find(t => t.id === id)
+    ?? tracks.find(t => t.id === "ssub")
+    ?? tracks.find(t => t.id === "sub")
+    ?? tracks[0];
+}

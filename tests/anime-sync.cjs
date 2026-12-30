@@ -190,11 +190,23 @@ async function accounts() {
   assert.equal(Object.keys(laptop.storage.getWatched('al:4')).length, 1500);
 
   // Player settings follow the account; volume stays on the device.
-  phone.prefs.setPrefs({ speed: 1.5, volume: 0.2 });
+  const { audioLanguage, preferredAudio, preferredTrack } = phone.prefs;
+  assert.equal(audioLanguage('eng', 'English Dub'), audioLanguage('en-US', 'English'));
+  assert.equal(audioLanguage(undefined, 'Japanese (Original)'), 'ja');
+  phone.prefs.setPrefs({ speed: 1.5, volume: 0.2, track: 'dub', source: 'provider/2',
+    audioLanguage: { lang: 'en', name: 'English Dub' }, subtitles: { sub: 'english', dub: 'off' } });
   await phone.sync.pushAnime();
   await laptop.sync.pullAnime();
   assert.equal(laptop.prefs.getPrefs().speed, 1.5);
   assert.equal(laptop.prefs.getPrefs().volume, 1);
+  const savedPrefs = laptop.prefs.getPrefs();
+  assert.equal(savedPrefs.source, 'provider/2');
+  assert.equal(savedPrefs.audioLanguage.name, 'English Dub');
+  assert.equal(savedPrefs.subtitles.dub, 'off');
+  assert.equal(preferredTrack([{ id: 'ssub' }], savedPrefs.track).id, 'ssub');
+  assert.equal(preferredAudio(savedPrefs), 'en');
+  assert.equal(preferredTrack([{ id: 'ssub' }, { id: 'dub' }], laptop.prefs.getPrefs().track).id, 'dub');
+  assert.equal(preferredTrack([{ id: 'dub' }, { id: 'sub' }], 'ssub').id, 'sub');
 
   // Hidden pages stop listening and catch up when shown again.
   laptop.document.visibilityState = 'hidden';

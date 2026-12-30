@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import type Hls from "hls.js";
-import { DEFAULT_STYLE, setPrefs, usePrefs, type PlayerPrefs } from "@/lib/anime/player-prefs";
+import { audioLanguage, preferredAudio, DEFAULT_STYLE, setPrefs, usePrefs, type PlayerPrefs } from "@/lib/anime/player-prefs";
 import { completeEpisode, getWatched, isWatched, saveHeroSnapshot, savePosition } from "@/lib/anime/storage";
 import { finishedAt, mergeSkips } from "@/lib/anime/skips";
 import type { Playback, StreamSource, TrackId } from "@/lib/anime/stream";
@@ -59,6 +59,7 @@ export type PlayerProps = {
   notice: { id: number; text: string } | null;
   theater: boolean;
   onTheater: () => void;
+  onLanguage: (language: string, name: string) => void;
   onTrack: (track: TrackId) => void;
   onSource: (id: string) => void;
   onSourceFailed: (id: string, hadPlayed: boolean) => void;
@@ -74,7 +75,8 @@ const audioKey = (t: { name: string; lang?: string }) => t.name || t.lang || "";
 export function Player(props: PlayerProps) {
   const { anime, episode, episodes, prev, next, status, source, track, tracks, theater } = props;
   const prefs = usePrefs();
-  const isDub = track === "dub";
+  const language = preferredAudio(prefs);
+  const rendition = prefs.audioLanguage?.name;
 
   const rootRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -92,7 +94,6 @@ export function Player(props: PlayerProps) {
   const holdTimer = useRef(0);
   const holding = useRef(false);
   const lastTap = useRef({ at: 0, side: 0 });
-  const chosenAudio = useRef<string | null>(null);
   const nextId = useRef(1);
 
   const [playing, setPlaying] = useState(false);
@@ -114,7 +115,7 @@ export function Player(props: PlayerProps) {
   const [pip, setPip] = useState(false);
   const [levels, setLevels] = useState<Level[]>([]);
   const [playingHeight, setPlayingHeight] = useState(0);
-  const [audio, setAudio] = useState<{ list: { key: string; index: number }[]; active: number }>({ list: [], active: -1 });
+  const [audio, setAudio] = useState<{ list: { key: string; index: number; lang: string }[]; active: number }>({ list: [], active: -1 });
   const [cues, setCues] = useState<CueLine[]>([]);
   const [skip, setSkip] = useState<SkipSegment | null>(null);
   const [bezel, setBezel] = useState<{ id: number; icon: ReactNode } | null>(null);
@@ -152,6 +153,8 @@ export function Player(props: PlayerProps) {
     [source, communitySkips, episode, duration],
   );
   const chapters = useMemo(() => chaptersFor(duration, skips), [duration, skips]);
+  const activeLanguage = audio.list.find(a => a.index === audio.active)?.lang;
+  const isDub = activeLanguage === "en" || (activeLanguage !== "ja" && track === "dub");
   const subtitlePref = isDub ? prefs.subtitles.dub : prefs.subtitles.sub;
   const subtitles = source?.subtitles ?? [];
   const subtitle = subtitlePref === "off" ? null
@@ -251,7 +254,9 @@ export function Player(props: PlayerProps) {
   const setAudioTrack = (index: number) => {
     const hls = hlsRef.current;
     if (!hls) return;
-    chosenAudio.current = audio.list.find((a) => a.index === index)?.key ?? null;
+    const selected = audio.list.find(a => a.index === index);
+    if (!selected) return;
+    props.onLanguage(selected.lang, selected.key);
     hls.audioTrack = index;
     setAudio((a) => ({ ...a, active: index }));
   };
@@ -356,13 +361,17 @@ export function Player(props: PlayerProps) {
     // Masters repeat each language per quality group: list it once.
     const list: { key: string; index: number; lang: string }[] = [];
     hls.audioTracks.forEach((t, index) => {
-      if (!list.some((a) => a.key === audioKey(t))) list.push({ key: audioKey(t), index, lang: `${t.lang ?? ""} ${t.name}` });
+      if (!list.some((a) => a.key === audioKey(t))) list.push({ key: audioKey(t), index, lang: audioLanguage(t.lang, t.name) });
     });
-    const wanted = list.find((a) => a.key === chosenAudio.current)
-      ?? list.find((a) => (isDub ? /\ben|english/i : /\bja|\bjpn|japanese/i).test(a.lang));
+    const wanted = list.find(a => a.lang === language && a.key === rendition)
+      ?? list.find(a => a.lang === language)
+      ?? list.find(a => a.lang === (track === "dub" ? "en" : "ja"));
     if (wanted && hls.audioTrack !== wanted.index) hls.audioTrack = wanted.index;
     setAudio({ list, active: wanted?.index ?? hls.audioTrack });
   });
+  useEffect(() => {
+    if (hlsRef.current) onAudioTracks(hlsRef.current);
+  }, [language, rendition, track]);
   const onFailed = useEffectEvent((id: string, hadPlayed: boolean) => props.onSourceFailed(id, hadPlayed));
   const onReady = useEffectEvent(() => {
     const v = videoRef.current;
@@ -944,7 +953,7 @@ export function Player(props: PlayerProps) {
             {menu.page === "audio" && (
               <>
                 <MenuHeader title="Audio" onBack={() => openPage("root", true)} />
-                {tracks.map((t) => <MenuOption key={t.id} selected={t.id === track} onClick={() => { chosenAudio.current = null; props.onTrack(t.id); }}>{TRACK_LABEL[t.id]}</MenuOption>)}
+                {tracks.map((t) => <MenuOption key={t.id} selected={t.id === track} onClick={() => props.onTrack(t.id)}>{TRACK_LABEL[t.id]}</MenuOption>)}
                 {audio.list.length > 1 && (
                   <>
                     <p className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-widest text-zinc-500">Language on this server</p>

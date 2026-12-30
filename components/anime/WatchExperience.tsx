@@ -4,8 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { setPrefs, usePrefs } from "@/lib/anime/player-prefs";
-import type { Playback } from "@/lib/anime/stream";
+import { preferredTrack, setPrefs, usePrefs } from "@/lib/anime/player-prefs";
+import type { Playback, TrackId } from "@/lib/anime/stream";
 import type { Anime, EpisodeInfo } from "@/lib/anime/types";
 import { formatLabel, isMovie, statusLabel, watchTitle } from "@/lib/anime/types";
 import { focusRing } from "@/lib/ui";
@@ -49,7 +49,6 @@ export function WatchExperience({ anime, episodes }: { anime: Anime; episodes: E
   const key = `${episode.number}:${attempt}`;
   const [lookup, setLookup] = useState({ key, progress: 0 });
   const ready = result?.key === key ? result : null;
-  const failedIds = failed.key === key ? failed.ids : [];
 
   useEffect(() => {
     const controller = new AbortController();
@@ -86,7 +85,11 @@ export function WatchExperience({ anime, episodes }: { anime: Anime; episodes: E
   useEffect(() => { document.title = `${watchTitle(anime, episode.number)} | Hana`; }, [anime, episode.number]);
 
   const tracks = ready?.data?.tracks ?? [];
-  const track = tracks.find((t) => t.id === prefs.track) ?? tracks[0];
+  // Picking a language inside a multi-audio stream should not restart this episode.
+  const [pinnedTrack, setPinnedTrack] = useState<TrackId | null>(null);
+  const track = preferredTrack(tracks, pinnedTrack ?? prefs.track);
+  const failureKey = `${key}:${track?.id}`;
+  const failedIds = failed.key === failureKey ? failed.ids : [];
   const usable = track?.sources.filter((s) => !failedIds.includes(s.id)) ?? [];
   const source = usable.find((s) => s.id === prefs.source) ?? usable[0] ?? null;
   const dead = Boolean(ready?.data) && !source;
@@ -94,6 +97,7 @@ export function WatchExperience({ anime, episodes }: { anime: Anime; episodes: E
 
   const select = (number: number) => {
     if (number === episode.number) return;
+    setPinnedTrack(null);
     window.history.pushState(null, "", `/watch/${anime.key}?episode=${number}`);
     if (window.scrollY > 200 && !document.fullscreenElement) window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -108,12 +112,12 @@ export function WatchExperience({ anime, episodes }: { anime: Anime; episodes: E
     }
     const from = track?.sources.find((s) => s.id === id);
     const to = usable.find((s) => s.id !== id);
-    setFailed({ key, ids: [...failedIds, id] });
+    setFailed({ key: failureKey, ids: [...failedIds, id] });
     if (from && to) setNotice((n) => ({ id: (n?.id ?? 0) + 1, text: `${from.name} didn’t respond, switched to ${to.name}` }));
   };
   const pickSource = (id: string) => {
     setPrefs({ source: id });
-    setFailed({ key, ids: failedIds.filter((f) => f !== id) });
+    setFailed({ key: failureKey, ids: failedIds.filter((f) => f !== id) });
   };
 
   const meta = [
@@ -146,7 +150,18 @@ export function WatchExperience({ anime, episodes }: { anime: Anime; episodes: E
             status={status} error={ready?.error ?? "None of the servers responded. They may be busy right now."}
             failedIds={failedIds} tracks={tracks} track={track?.id ?? "ssub"} source={source} skips={ready?.data?.skips} notice={notice}
             theater={theater} onTheater={() => setTheater((v) => !v)}
-            onTrack={(id) => setPrefs({ track: id })} onSource={pickSource} onSourceFailed={onSourceFailed}
+            onTrack={(id) => {
+              setPinnedTrack(null);
+              setPrefs({ track: id, audioLanguage: null });
+            }}
+            onLanguage={(lang, name) => {
+              if (!track) return;
+              setPinnedTrack(track.id);
+              const preferred = lang === "en" ? "dub"
+                : lang === "ja" && track.id === "dub" ? "ssub" : track.id;
+              setPrefs({ track: preferred, audioLanguage: { lang, name } });
+            }}
+            onSource={pickSource} onSourceFailed={onSourceFailed}
             onRetry={retry} onEpisode={select}
           />
 

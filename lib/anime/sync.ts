@@ -110,7 +110,7 @@ const watched: Table = {
 };
 
 /** Volume, picture quality and upscaling depend on the device, so they stay on it. */
-const SHARED_PREFS = ["speed", "track", "source", "subtitles", "style", "autoplayNext", "autoSkip"] as const;
+const SHARED_PREFS = ["speed", "track", "audioLanguage", "source", "subtitles", "style", "autoplayNext", "autoSkip"] as const;
 
 const settings: Table = {
   name: "hana_anime_settings",

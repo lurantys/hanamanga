@@ -1,3 +1,4 @@
+import { adaptations, type MediaRelations } from "./adaptations";
 import { toMangaId } from "./source";
 import { GENRES } from "./genres";
 import { TtlCache } from "./ttl-cache";
@@ -8,6 +9,7 @@ const API = "https://graphql.anilist.co";
 type AniListSort = "popular" | "trending" | "top";
 
 export type AniListMedia = {
+  relations?: MediaRelations | null;
   id: number;
   idMal?: number | null;
   title?: {
@@ -128,6 +130,12 @@ const MEDIA_QUERY = /* GraphQL */ `
   query CatalogMedia($id: Int) {
     Media(id: $id, type: MANGA) {
       ${ANILIST_MEDIA_FIELDS}
+      relations {
+        edges { relationType(version: 2) node {
+          id type format isAdult popularity title { english romaji native }
+          coverImage { large } startDate { year }
+        } }
+      }
       tags { name }
       staff {
         edges {
@@ -536,6 +544,7 @@ export function anilistToManga(media: AniListMedia): Manga {
 
   return {
     id: toMangaId("al", String(media.id)),
+    adaptations: media.relations ? adaptations(media.relations, "ANIME") : undefined,
     title,
     altTitles: altTitles.length ? [...new Set(altTitles)] : undefined,
     description: media.description ?? undefined,

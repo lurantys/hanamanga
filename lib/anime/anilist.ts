@@ -1,3 +1,4 @@
+import { adaptations, type Adaptation } from "@/lib/adaptations";
 import { aniListWaitMs, assertNotRateLimited, noteRateLimit } from "@/lib/anilist";
 import { stableCache } from "@/lib/stable-cache";
 import type { Anime, AnimeListResult } from "./types";
@@ -213,6 +214,7 @@ export function toAnime(m: Raw): Anime {
       url: e.url,
       thumbnailUrl: e.thumbnail,
     })),
+    startDate: m.startDate,
     startYear: m.startDate?.year,
     characters: (m.characters?.edges ?? [])
       .filter((e) => e.node?.name?.full)
@@ -223,6 +225,7 @@ export function toAnime(m: Raw): Anime {
         role: e.role,
         voiceActor: e.voiceActors?.[0]?.name?.full,
       })),
+    adaptations: m.relations ? adaptations(m.relations, "MANGA") : undefined,
     hasSeasons: (m.relations?.edges ?? []).some((e) => isStep(e.relationType) && e.node?.type !== "MANGA"),
     relations: (m.relations?.edges ?? [])
       // Relations also list the source manga and novels.
@@ -365,30 +368,50 @@ async function loadChain(start: number): Promise<Anime[]> {
   const { Page } = await gql<PageOf>(BY_IDS_QUERY, { ids: [...members].slice(0, 25) });
   // In the order they came out; unannounced dates last.
   const date = ({ startDate: d }: Raw) => (d?.year ? d.year * 10_000 + (d.month ?? 12) * 100 + (d.day ?? 31) : Infinity);
-  const titles = (Page?.media ?? []).map((media) => ({ media, at: date(media) }));
+  const titles = (Page?.media ?? []).filter((media) => !media.isAdult).map((media) => ({ media, at: date(media) }));
   return titles.sort((a, b) => (a.at === b.at ? 0 : a.at - b.at)).map(({ media }) => toAnime(media));
+}
+
+async function seasonChain(id: number): Promise<Anime[]> {
+  let chain = chains.get(id);
+  if (!chain || chain.until < Date.now()) {
+    if (!hasSpareRequests()) return [];
+    const titles = loadChain(id);
+    chain = { until: Date.now() + CHAIN_TTL, titles };
+    chains.set(id, chain);
+    titles.then(
+      (list) => list.forEach((title) => chains.set(title.id, chain!)),
+      () => chains.delete(id),
+    );
+  }
+  return chain.titles.catch(() => []);
+}
+
+export async function withSeasons(items: Adaptation[]): Promise<Adaptation[]> {
+  const series = items.filter(item => ["TV", "TV_SHORT", "ONA"].includes(item.format));
+  const known = new Map(items.map(item => [item.id, item]));
+  const visited = new Set<number>();
+  for (const seed of series) {
+    if (visited.has(seed.id)) continue;
+    const chain = await seasonChain(seed.id);
+    if (!chain.length) break;
+    for (const title of chain) {
+      visited.add(title.id);
+      if (known.has(title.id) || !title.format || !["TV", "TV_SHORT", "ONA"].includes(title.format)) continue;
+      known.set(title.id, {
+        id: title.id, title: title.title, format: title.format, year: title.startYear,
+        cover: title.coverUrl, label: "Anime series",
+      });
+    }
+  }
+  return [...known.values()].sort((a, b) => (a.year ?? Infinity) - (b.year ?? Infinity));
 }
 
 /** The whole story in release order, then side stories, specials and the rest. */
 export async function fetchFranchise(anime: Anime): Promise<Anime[]> {
   const direct = anime.relations ?? [];
   if (!anime.key.startsWith("al:") || !anime.hasSeasons) return direct;
-  let chain = chains.get(anime.id);
-  if (!chain || chain.until < Date.now()) {
-    if (!hasSpareRequests()) return direct;
-    const titles = loadChain(anime.id);
-    chain = { until: Date.now() + CHAIN_TTL, titles };
-    chains.set(anime.id, chain);
-    titles.then(
-      (list) => list.forEach((title) => chains.set(title.id, chain!)),
-      () => chains.delete(anime.id),
-    );
-  }
-  try {
-    const seasons = (await chain.titles).filter((title) => title.key !== anime.key);
-    const known = new Set(seasons.map((title) => title.key));
-    return [...seasons, ...direct.filter((title) => !known.has(title.key))];
-  } catch {
-    return direct;
-  }
+  const seasons = (await seasonChain(anime.id)).filter((title) => title.key !== anime.key);
+  const known = new Set(seasons.map((title) => title.key));
+  return [...seasons, ...direct.filter((title) => !known.has(title.key))];
 }

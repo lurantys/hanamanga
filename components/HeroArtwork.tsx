@@ -4,6 +4,7 @@ import { HERO_FALLBACK_GRADIENT } from "@/lib/ui";
 type HeroArtworkProps = {
   bannerSrc: string | null;
   coverSrc: string | null;
+  dim?: boolean;
 };
 
 const TMDB = "https://image.tmdb.org/t/p/";
@@ -33,12 +34,12 @@ export function Backdrop({ src, className = "" }: { src: string; className?: str
  * itself below. See `.hero-artwork` in globals.css. Both layers use one URL,
  * so the browser downloads the file once.
  */
-export function HeroArtwork({ bannerSrc, coverSrc }: HeroArtworkProps) {
+export function HeroArtwork({ bannerSrc, coverSrc, dim = true }: HeroArtworkProps) {
   if (bannerSrc && isBackdrop(bannerSrc)) {
     return (
       <div aria-hidden className="absolute inset-0">
         <Backdrop src={bannerSrc} />
-        <div className="absolute inset-0 bg-zinc-950/40" />
+        {dim && <div className="absolute inset-0 bg-zinc-950/40" />}
       </div>
     );
   }
@@ -68,7 +69,7 @@ export function HeroArtwork({ bannerSrc, coverSrc }: HeroArtworkProps) {
             className="hero-artwork-mirror"
           />
         </div>
-        <div className="absolute inset-0 z-[2] bg-zinc-950/40" />
+        {dim && <div className="absolute inset-0 z-[2] bg-zinc-950/40" />}
       </div>
     );
   }
@@ -84,7 +85,7 @@ export function HeroArtwork({ bannerSrc, coverSrc }: HeroArtworkProps) {
           referrerPolicy="no-referrer"
           className="scale-125 object-cover object-top blur-2xl"
         />
-        <div aria-hidden className="absolute inset-0 bg-zinc-950/40" />
+        {dim && <div aria-hidden className="absolute inset-0 bg-zinc-950/40" />}
       </>
     );
   }

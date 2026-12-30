@@ -4,15 +4,18 @@ import { Segments } from "@/components/Segments";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { EMPTY, getProgress, getWatched, isWatched, setEpisodesWatched, subscribe } from "@/lib/anime/storage";
+import { EMPTY, getProgress, getWatched, isWatched, read, setEpisodesWatched, subscribe, write } from "@/lib/anime/storage";
 import type { EpisodeInfo } from "@/lib/anime/types";
-import { chipButton, focusRing } from "@/lib/ui";
+import { chipButton, focusRing, inputField } from "@/lib/ui";
 import { changeCollection } from "@/components/collectionMotion";
 import { CustomSelect } from "@/components/CustomSelect";
 import { CheckIcon } from "@/components/icons";
 
 const BATCH = 30;
 const RANGE = 100;
+const SPOILERS = "hana-anime:hide-spoilers";
+const readSpoilers = () => read(SPOILERS, false);
+
 
 export function formatAirDate(date?: string | null): string | null {
   if (!date) return null;
@@ -27,7 +30,36 @@ export function EpisodeList({ animeKey, coverUrl, episodes, movie = false }: { a
   const [revealed, setRevealed] = useState(BATCH);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const watched = useSyncExternalStore(subscribe, () => getWatched(animeKey), () => EMPTY.watched);
-  const current = useSyncExternalStore(subscribe, () => getProgress(animeKey)?.episode ?? 0, () => 0);
+  const progress = useSyncExternalStore(subscribe, () => getProgress(animeKey), () => null);
+  const current = progress?.episode;
+  // Avoid flashing spoiler images before the browser preference is available.
+  const hideSpoilers = useSyncExternalStore(subscribe, readSpoilers, () => true);
+  const [jump, setJump] = useState<{ number: number } | null>(null);
+  const [jumpError, setJumpError] = useState("");
+  const grid = useRef<HTMLOListElement>(null);
+
+  function jumpToEpisode(value: string) {
+    const index = episodes.findIndex(item => item.number === Number(value));
+    if (!value.trim() || index < 0) {
+      setJumpError("Episode not available");
+      return;
+    }
+    const nextRange = String(Math.floor(index / RANGE));
+    const count = Math.min(RANGE, episodes.length - Number(nextRange) * RANGE);
+    const offset = index % RANGE;
+    const needed = order === "oldest" ? offset + 1 : count - offset;
+    setJumpError("");
+    setRange(nextRange);
+    setRevealed(Math.max(range === nextRange ? revealed : BATCH, Math.ceil(needed / BATCH) * BATCH));
+    setJump({ number: episodes[index].number });
+  }
+
+  useEffect(() => {
+    if (!jump) return;
+    const card = grid.current?.querySelector<HTMLAnchorElement>(`[data-episode="${jump.number}"]`);
+    card?.focus({ preventScroll: true });
+    card?.scrollIntoView({ block: "center" });
+  }, [jump]);
 
   const ranges = useMemo(() => Array.from({ length: Math.ceil(episodes.length / RANGE) }, (_, i) => {
     const part = episodes.slice(i * RANGE, (i + 1) * RANGE);
@@ -73,6 +105,24 @@ export function EpisodeList({ animeKey, coverUrl, episodes, movie = false }: { a
         {ranges.length > 1 && (
           <CustomSelect label="Episode range" value={range} options={ranges} onChange={(value) => { setRange(value); setRevealed(BATCH); }} />
         )}
+        <form className="flex items-center gap-2" onSubmit={event => {
+          event.preventDefault();
+          jumpToEpisode(String(new FormData(event.currentTarget).get("episode")));
+        }}>
+          <input
+            name="episode" type="text" inputMode="numeric" required autoComplete="off"
+            aria-label="Jump to episode" placeholder="Jump to episode"
+            aria-invalid={!!jumpError} onChange={() => setJumpError("")}
+            className={`${inputField} w-40 px-3 py-2 placeholder:text-zinc-400`}
+          />
+          <button type="submit" className={chipButton}>Go</button>
+        </form>
+        {jumpError && <span role="alert" className="text-sm text-red-300">{jumpError}</span>}
+        <label className="flex cursor-pointer items-center gap-2 text-sm text-zinc-300">
+          <input type="checkbox" className="size-4 accent-red-500" checked={hideSpoilers}
+            onChange={event => write(SPOILERS, event.target.checked)} />
+          Hide spoilers
+        </label>
         <button
           type="button"
           onClick={() => changeCollection(() => setEpisodesWatched(animeKey, episodes.map((e) => e.number), !allWatched))}
@@ -82,10 +132,11 @@ export function EpisodeList({ animeKey, coverUrl, episodes, movie = false }: { a
         </button>
       </div>}
 
-      <ol key={`${order}-${range}`} className="collection-reveal grid grid-cols-1 gap-x-4 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
+      <ol ref={grid} key={`${order}-${range}`} className="collection-reveal grid grid-cols-1 gap-x-4 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
         {visible.map((episode) => {
           const done = isWatched(watched, episode.number);
-          const fraction = watched[episode.number]?.f ?? 0;
+          const hidden = !movie && hideSpoilers && !done;
+          const fraction = watched[episode.number]?.f ?? (current === episode.number ? progress?.fraction ?? 0 : 0);
           const image = episode.thumbnailUrl || coverUrl;
           const meta = [
             formatAirDate(episode.airedOn),
@@ -94,14 +145,16 @@ export function EpisodeList({ animeKey, coverUrl, episodes, movie = false }: { a
           return (
             <li key={episode.number} className="group relative">
               <Link
+                data-episode={episode.number}
                 href={`/watch/${animeKey}?episode=${episode.number}`}
                 prefetch={false}
-                className={`flex gap-3.5 rounded-xl sm:block ${focusRing}`}
+                className={`flex gap-3.5 rounded-xl focus:ring-2 focus:ring-white/70 sm:block ${focusRing}`}
               >
                 <div className={`episode-still relative aspect-video w-36 shrink-0 overflow-hidden rounded-xl bg-zinc-800 ring-1 sm:w-full ${
                   current === episode.number ? "ring-red-500/70" : "ring-white/10"
                 }`}>
-                  {image && (
+                  {hidden && <span className="absolute inset-0 grid place-items-center text-xs font-medium text-zinc-300">Preview hidden</span>}
+                  {!hidden && image && (
                     <Image
                       src={image} alt="" fill sizes="(max-width: 640px) 144px, 320px" referrerPolicy="no-referrer"
                       className={`object-cover transition duration-500 ease-out group-hover:scale-105 ${done ? "opacity-45" : ""}`}
@@ -119,18 +172,18 @@ export function EpisodeList({ animeKey, coverUrl, episodes, movie = false }: { a
                   {episode.filler && (
                     <span className="absolute left-2 top-2 rounded-md bg-zinc-950/80 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-300 ring-1 ring-white/15">Filler</span>
                   )}
-                  {!done && fraction > 0 && (
-                    <span className="absolute inset-x-0 bottom-0 h-1 bg-white/15">
+                  {!done && fraction > 0 && fraction < 1 && (
+                    <span role="progressbar" aria-label="Episode progress" aria-valuenow={Math.round(fraction * 100)} className="absolute inset-x-0 bottom-0 h-1 bg-white/20">
                       <span className="block h-full bg-red-500" style={{ width: `${fraction * 100}%` }} />
                     </span>
                   )}
                 </div>
                 <div className="min-w-0 flex-1 self-center sm:mt-2.5 sm:px-0.5">
-                  <p className={`line-clamp-1 text-sm font-semibold transition-colors group-hover:text-white ${done ? "text-zinc-500" : "text-zinc-200"}`}>
+                  <p className={`line-clamp-2 text-sm font-semibold transition-colors group-hover:text-white ${done ? "text-zinc-400" : "text-zinc-200"}`}>
                     {episode.title || `Episode ${episode.number}`}
                   </p>
-                  {meta && <p className="mt-0.5 text-xs text-zinc-500">{meta}</p>}
-                  {!movie && episode.synopsis && <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-zinc-500">{episode.synopsis}</p>}
+                  {meta && <p className="mt-0.5 text-xs text-zinc-300">{meta}</p>}
+                  {!movie && !hidden && episode.synopsis && <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-zinc-300">{episode.synopsis}</p>}
                 </div>
               </Link>
               <button

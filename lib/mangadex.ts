@@ -1,3 +1,4 @@
+import type { Adaptation } from "./adaptations";
 import { proxiedMangadexCover } from "./cover-proxy";
 import { TtlCache } from "./ttl-cache";
 
@@ -5,6 +6,7 @@ const API = "https://api.mangadex.org";
 const CONTENT_RATINGS = ["safe", "suggestive"];
 
 export type Manga = {
+  adaptations?: Adaptation[];
   id: string;
   title: string;
   altTitles?: string[];

@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimeHeroTitle } from "./AnimeHeroTitle";
 import Image from "next/image";
 import Link from "next/link";
 import { Fragment, useEffect, useState, useSyncExternalStore } from "react";
@@ -11,6 +12,19 @@ import { useHydrated } from "@/lib/anime/use-hydrated";
 import { HeroArtwork } from "@/components/HeroArtwork";
 import { HeroLoading } from "@/components/HeroLoading";
 import { StarIcon } from "@/components/icons";
+
+/** Match the solid lower edge to the home rows overlapping the hero. */
+function HeroFade() {
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-0 [--row-overlap:1.5rem] md:[--row-overlap:4rem]"
+      style={{
+        background: "linear-gradient(to top, var(--color-zinc-950) var(--row-overlap), rgb(9 9 11 / 0.88) 18%, rgb(9 9 11 / 0.52) 34%, rgb(9 9 11 / 0.14) 51%, transparent 65%)",
+      }}
+    />
+  );
+}
 
 /** Shows what you are watching, then something you saved, then what is trending. */
 export function HeroSpotlight({ initial }: { initial: Anime }) {
@@ -39,7 +53,7 @@ export function HeroSpotlight({ initial }: { initial: Anime }) {
   }, [missing]);
 
   // Reveal once, with the right title: local history is not readable before hydration.
-  if (!hydrated || (missing && fetched?.key !== missing)) return <HeroLoading />;
+  if (!hydrated || (missing && fetched?.key !== missing)) return <HeroLoading anime />;
 
   // If the catalog can't be reached, what the history itself holds still beats an unrelated title.
   const continuing: Anime | null = progress
@@ -68,10 +82,10 @@ export function HeroSpotlight({ initial }: { initial: Anime }) {
     <Fragment key={anime.key}>
       {/* ===== MOBILE ONLY — premium streaming presentation ===== */}
       <section
-        className="relative hero-mobile-height w-full overflow-hidden bg-zinc-950 pt-[env(safe-area-inset-top)] md:hidden"
+        className="relative w-full overflow-hidden bg-zinc-950 pt-[env(safe-area-inset-top)] md:hidden"
       >
-        <HeroArtwork bannerSrc={bannerSrc} coverSrc={coverSrc} />
-        <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/60 via-45% to-transparent to-80%" />
+        <HeroArtwork bannerSrc={bannerSrc} coverSrc={coverSrc} dim={false} />
+        <HeroFade />
 
         {/* Top-left branding — offset for OS status bar */}
         <Link
@@ -86,33 +100,8 @@ export function HeroSpotlight({ initial }: { initial: Anime }) {
 
         <div className="relative z-10 mx-auto flex min-h-[68dvh] max-w-6xl flex-col items-center gap-8 px-5 pb-8 hero-mobile-offset">
 
-          <Link
-            href={`/anime/${anime.key}`}
-            prefetch={false}
-            aria-label={anime.title}
-            className={`group relative shrink-0 overflow-hidden rounded-[14px] bg-zinc-900 shadow-[0_24px_64px_rgba(0,0,0,0.65),0_8px_24px_rgba(0,0,0,0.5)] ring-1 ring-white/10 transition duration-300 hover:ring-white/20 md:rounded-[16px] ${focusRing}`}
-          >
-            {coverSrc ? (
-              <Image
-                src={coverSrc}
-                alt=""
-                priority
-                width={360}
-                height={540}
-                sizes="48vw"
-                referrerPolicy="no-referrer"
-                className="aspect-[2/3] w-[48vw] max-w-[220px] object-cover"
-              />
-            ) : (
-              <span className="flex aspect-[2/3] w-[48vw] max-w-[220px] items-center justify-center p-6 text-center text-sm text-zinc-500">
-                {anime.title}
-              </span>
-            )}
-            <div className="pointer-events-none absolute inset-0 rounded-[14px] ring-1 ring-inset ring-white/10 md:rounded-[16px]" />
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-white/[0.04]" />
-          </Link>
-
-          <div className="flex w-full min-w-0 flex-1 flex-col gap-4 pt-2 text-center">
+          <div className="flex w-full min-w-0 flex-1 flex-col justify-end gap-4 pt-2 text-center">
+            <AnimeHeroTitle anime={anime} />
             <div className="flex flex-wrap items-center justify-center gap-2">
               {showRating ? (
                 <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold backdrop-blur-md ${ratingClass} border border-white/10`}>
@@ -125,15 +114,11 @@ export function HeroSpotlight({ initial }: { initial: Anime }) {
               </span>
             </div>
 
-            <h1 className="mx-auto max-w-2xl text-[28px] font-extrabold leading-tight tracking-tight text-white drop-shadow-[0_2px_16px_rgba(0,0,0,0.6)]">
-              {anime.title}
-            </h1>
-
             {descriptionMobile && (
               <Link
                 href={`/anime/${anime.key}`}
                 prefetch={false}
-                className="mx-auto block max-w-2xl rounded-2xl border border-white/[0.06] bg-white/[0.04] p-4 backdrop-blur-xl transition-colors hover:bg-white/[0.06] hover:border-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/20"
+                className="mx-auto block max-w-[600px] rounded-2xl border border-white/[0.06] bg-white/[0.04] p-4 backdrop-blur-xl transition-colors hover:bg-white/[0.06] hover:border-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/20"
               >
                 <p className="line-clamp-2 text-sm leading-relaxed text-zinc-200">
                   {descriptionMobile}
@@ -174,36 +159,18 @@ export function HeroSpotlight({ initial }: { initial: Anime }) {
 
       {/* ===== DESKTOP ONLY — original conventional hero ===== */}
       <section
-        className="relative hidden w-full overflow-hidden bg-zinc-950 md:block hero-desktop-height"
+        className="relative hidden w-full overflow-hidden bg-zinc-950 md:block hero-desktop-height md:min-h-[500px]"
       >
-        <HeroArtwork bannerSrc={bannerSrc} coverSrc={coverSrc} />
-        <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/55 via-45% to-transparent to-85%" />
-        <div aria-hidden className="absolute inset-0 bg-gradient-to-r from-zinc-950/70 via-zinc-950/20 via-50% to-transparent to-75%" />
+        <HeroArtwork bannerSrc={bannerSrc} coverSrc={coverSrc} dim={false} />
+        <HeroFade />
+        <div aria-hidden className="absolute inset-0 bg-gradient-to-r from-zinc-950/85 via-zinc-950/45 via-35% to-transparent to-78%" />
 
         <div className="absolute inset-x-0 bottom-0 z-10 px-10 pb-20">
           <div className="flex items-end gap-8">
-            {coverSrc && (
-              <Link
-                href={`/anime/${anime.key}`}
-                prefetch={false}
-                aria-label={anime.title}
-                className={`shrink-0 rounded-xl ${focusRing}`}
-              >
-                <Image
-                  src={coverSrc}
-                  alt=""
-                  priority
-                  width={224}
-                  height={336}
-                  sizes="224px"
-                  referrerPolicy="no-referrer"
-                  className="aspect-[2/3] w-44 rounded-lg object-cover shadow-2xl shadow-zinc-950/70 ring-1 ring-white/10 transition duration-200 hover:ring-white/30 2xl:w-56"
-                />
-              </Link>
-            )}
             <div className="relative isolate flex min-w-0 max-w-3xl flex-1 flex-col gap-4">
               {/* Keeps text readable over bright artwork without dimming the rest. */}
-              <div aria-hidden className="absolute -inset-x-6 -inset-y-4 -z-10 rounded-full bg-zinc-950/50 blur-2xl" />
+              <div aria-hidden className="absolute -inset-x-6 -inset-y-4 -z-10 rounded-full bg-zinc-950/25 blur-2xl" />
+              <AnimeHeroTitle anime={anime} />
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 {showRating ? (
                   <span className="inline-flex rounded-md bg-zinc-950/80">
@@ -218,12 +185,8 @@ export function HeroSpotlight({ initial }: { initial: Anime }) {
                 </span>
               </div>
 
-              <h1 className="line-clamp-2 max-w-3xl text-6xl font-extrabold leading-tight tracking-tight text-white drop-shadow-lg">
-                {anime.title}
-              </h1>
-
               {descriptionDesktop && (
-                <p className="line-clamp-2 max-w-2xl text-base leading-relaxed text-zinc-200">
+                <p className="line-clamp-2 max-w-[600px] text-base leading-relaxed text-zinc-200">
                   {descriptionDesktop}
                 </p>
               )}

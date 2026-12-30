@@ -117,7 +117,7 @@ async function fetchCatalogMangaUncached(id: string): Promise<Manga> {
 
 const cachedCatalogManga = stableCache(
   fetchCatalogMangaUncached,
-  ["catalog-manga-al-v3"],
+  ["catalog-manga-al-v6"],
   // AniList allows this server only 30 requests a minute; titles, covers and
   // descriptions rarely change, so refetching every 30 minutes wasted it.
   { revalidate: 21600 },

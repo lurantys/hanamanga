@@ -1,3 +1,8 @@
+import { Suspense } from "react";
+import { withSeasons } from "@/lib/anime/anilist";
+import { animeMode } from "@/lib/anime/access";
+import type { Adaptation } from "@/lib/adaptations";
+import { Adaptations } from "@/components/Adaptations";
 import type { Metadata } from "next";
 import MangaImage from "@/components/MangaImage";
 import Image from "next/image";
@@ -34,6 +39,11 @@ import {
 import { shareMetadata } from "@/lib/share/metadata";
 import { parseMangaId } from "@/lib/source";
 import { withDeadline } from "@/lib/deadline";
+
+async function AnimeSeasons({ items }: { items: Adaptation[] }) {
+  const titles = await withDeadline(withSeasons(items), 5000, "anime seasons").catch(() => items);
+  return <Adaptations target="anime" items={titles} />;
+}
 
 type MangaPageProps = {
   params: Promise<{ id: string }>;
@@ -281,6 +291,12 @@ export default async function MangaPage({ params }: MangaPageProps) {
     </div>
   );
 
+  const related = manga.adaptations?.length && animeMode() !== "off" ? (
+    <Suspense fallback={<Adaptations target="anime" items={manga.adaptations} />}>
+      <AnimeSeasons items={manga.adaptations} />
+    </Suspense>
+  ) : null;
+
   return (
     <main data-manga-details className="bg-zinc-950 pb-24">
       {/* ===== Banner ===== */}
@@ -469,6 +485,7 @@ export default async function MangaPage({ params }: MangaPageProps) {
             </div>
           </div>
         )}
+        {related}
       </div>
 
       {/* ===== DESKTOP LAYOUT ===== */}
@@ -495,7 +512,7 @@ export default async function MangaPage({ params }: MangaPageProps) {
           </div>
 
           {/* Info column */}
-          <div className="flex-1 space-y-5 pb-2">
+          <div className="min-w-0 flex-1 space-y-5 pb-2">
             {/* Title first — most important element */}
             <h1 className="text-4xl font-extrabold tracking-tight text-white lg:text-5xl">
               {manga.title}
@@ -536,6 +553,7 @@ export default async function MangaPage({ params }: MangaPageProps) {
               {charactersLink}
               {externalLinksSection}
             </div>
+            {related}
           </div>
         </div>
       </div>

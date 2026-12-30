@@ -15,7 +15,7 @@ function CardGrid({ count = 12 }: { count?: number }) {
 function HomeSkeleton() {
   return (
     <main aria-label="Loading home page" aria-busy="true" className="min-h-screen bg-zinc-950 pb-24">
-      <HeroLoading />
+      <HeroLoading anime />
       <div className="relative z-10 -mt-6 space-y-10 md:-mt-16">
         <AnimeRowLoading />
       </div>

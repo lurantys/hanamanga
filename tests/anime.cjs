@@ -13,6 +13,28 @@ function load(file, mocks = {}, globals = {}) {
 }
 
 (async () => {
+  const { adaptations } = load('lib/adaptations.ts');
+  const edge = (id, type, format, relationType = 'ADAPTATION', extra = {}) =>
+    ({ relationType, node: { id, type, format, ...extra } });
+  const relations = { edges: [
+    null, edge(1, 'ANIME', 'SPECIAL'), edge(2, 'ANIME', 'TV'), edge(2, 'ANIME', 'TV'),
+    edge(3, 'MANGA', 'NOVEL', 'SOURCE'), edge(4, 'MANGA', 'ONE_SHOT'),
+    edge(5, 'MANGA', 'MANGA', 'SOURCE'), edge(6, 'MANGA', 'MANGA', 'OTHER'),
+    edge(7, 'ANIME', 'TV', 'ADAPTATION', { isAdult: true }),
+    edge(8, 'MANGA', 'MANGA', 'ADAPTATION', { popularity: 100 }),
+  ] };
+  assert.deepEqual(adaptations(relations, 'ANIME').map(item => item.id), [2, 1]);
+  assert.deepEqual(adaptations(relations, 'MANGA').map(item => item.id), [8, 5]);
+  assert.deepEqual(adaptations(null, 'ANIME'), []);
+
+  // The Apothecary Diaries has two manga editions and an anime based on a novel.
+  const novel = edge(99026, 'MANGA', 'NOVEL', 'SOURCE');
+  const editions = [99022, 113322].map(id => edge(id, 'MANGA', 'MANGA', 'ALTERNATIVE'));
+  const seasons = [161645, 176301, 195516].map(id => edge(id, 'ANIME', 'TV', 'ALTERNATIVE'));
+  assert.deepEqual(adaptations({ edges: [novel, ...editions] }, 'MANGA').map(item => item.id), [99022, 113322]);
+  assert.deepEqual(adaptations({ edges: [novel, ...editions, ...seasons] }, 'ANIME').map(item => item.id),
+    [161645, 176301, 195516]);
+
   const skips = load('lib/anime/skips.ts');
   const ending = (start, end) => ({ kind: 'ending', start, end });
   const opening = { kind: 'opening', start: 55, end: 145 };
@@ -44,13 +66,14 @@ function load(file, mocks = {}, globals = {}) {
 
   // 1 - 2 - 3 - 4, where AniList stops nesting after two steps.
   const links = { 1: [2, 9], 2: [1, 3], 3: [2, 4], 4: [3] };
-  const media = id => ({ id, type: 'ANIME', title: { romaji: `S${id}` }, startDate: { year: id === 4 ? null : 2000 + id } });
+  const media = id => ({ id, type: 'ANIME', format: 'TV', title: { romaji: `S${id}` }, startDate: { year: id === 4 ? null : 2000 + id } });
   const edges = (id, deep) => ({ edges: links[id].map(to => ({
     relationType: to === 9 ? 'OTHER' : to > id ? 'SEQUEL' : 'PREQUEL',
     node: { ...media(to), relations: deep && links[to] ? edges(to, false) : { edges: [] } },
   })) });
   let requests = 0, busy = false, left = 30, until = 0;
-  const { fetchFranchise, fetchAnimeById, fetchAnimeList } = load('lib/anime/anilist.ts', {
+  const { withSeasons, fetchFranchise, fetchAnimeById, fetchAnimeList } = load('lib/anime/anilist.ts', {
+    '@/lib/adaptations': load('lib/adaptations.ts'),
     '@/lib/stable-cache': { stableCache: fn => fn },
     '@/lib/anilist': {
       aniListWaitMs: () => Math.max(0, until - Date.now()),
@@ -77,6 +100,8 @@ function load(file, mocks = {}, globals = {}) {
   const third = await fetchAnimeById(3);
   requests = 0;
   assert.deepEqual((await fetchFranchise(third)).map(a => a.id), [1, 2, 4]);
+  const linked = [{ id: 3, format: 'TV', year: 2003 }, { id: 1, format: 'TV', year: 2001 }];
+  assert.deepEqual((await withSeasons(linked)).map(a => a.id), [1, 2, 3, 4], 'complete and deduplicate seasons');
   assert.equal(requests, 0, 'seasons share one lookup');
 
   // Extra lookups leave a nearly used-up minute alone, and a used-up one fails at once.

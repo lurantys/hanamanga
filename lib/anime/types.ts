@@ -1,6 +1,8 @@
+import type { Adaptation } from "../adaptations";
 export type AnimeStatus = "RELEASING" | "FINISHED" | "NOT_YET_RELEASED" | "CANCELLED" | "HIATUS";
 
 export type Anime = {
+  adaptations?: Adaptation[];
   /** Provider-namespaced key used in URLs, e.g. "al:154587". */
   key: string;
   id: number;
@@ -31,6 +33,7 @@ export type Anime = {
   trailerSite?: string | null;
   externalLinks?: ExternalLink[];
   streamingEpisodes?: { title?: string | null; episode?: number | null; url?: string | null; thumbnailUrl?: string | null }[];
+  startDate?: { year?: number | null; month?: number | null; day?: number | null } | null;
   startYear?: number | null;
   characters?: { id: number; name: string; imageUrl?: string | null; role?: string | null; voiceActor?: string | null }[];
   relations?: Anime[];

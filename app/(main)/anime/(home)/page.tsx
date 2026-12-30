@@ -50,7 +50,7 @@ export default function Home() {
   return (
     <main className="relative bg-zinc-950">
       <h1 className="sr-only">Hana Anime — discover and watch anime</h1>
-      <Suspense fallback={<HeroLoading />}><Hero /></Suspense>
+      <Suspense fallback={<HeroLoading anime />}><Hero /></Suspense>
       <div className="relative z-10 -mt-6 space-y-10 pb-24 md:-mt-16">
         <HomeRows>
           <ContinueRow />

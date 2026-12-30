@@ -8,10 +8,12 @@ type CarouselProps = {
   title: string;
   ariaLabel: string;
   children: ReactNode;
+  compact?: boolean;
+  tightHeader?: boolean;
   headerRight?: ReactNode;
 };
 
-export function Carousel({ title, ariaLabel, children, headerRight }: CarouselProps) {
+export function Carousel({ title, ariaLabel, children, headerRight, compact, tightHeader }: CarouselProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [atStart, setAtStart] = useState(true);
   const [atEnd, setAtEnd] = useState(false);
@@ -65,11 +67,11 @@ export function Carousel({ title, ariaLabel, children, headerRight }: CarouselPr
 
   return (
     <section aria-label={ariaLabel}>
-      <div className="mb-3 flex items-center justify-between px-5 md:px-10">
+      <div className={`${tightHeader ? "mb-1" : "mb-3"} flex items-center justify-between ${compact ? "" : "px-5 md:px-10"}`}>
         <h2 className="text-lg font-bold tracking-tight text-zinc-100">{title}</h2>
         <div className="flex items-center gap-2">
           {headerRight}
-          <div className="hidden items-center gap-1 sm:flex">
+          <div className={compact && atStart && atEnd ? "hidden" : "hidden items-center gap-1 sm:flex"}>
             <button
               type="button"
               aria-label={`Scroll ${title} left`}
@@ -93,7 +95,7 @@ export function Carousel({ title, ariaLabel, children, headerRight }: CarouselPr
       </div>
       <div
         ref={scrollerRef}
-        className="carousel-scroller scrollbar-hide flex snap-x snap-mandatory gap-4 overflow-x-auto px-5 py-2 scroll-px-5 md:px-10 md:py-9 md:scroll-px-10"
+        className={`carousel-scroller scrollbar-hide flex snap-x snap-mandatory overflow-x-auto ${compact ? "gap-3 py-1" : `gap-4 px-5 py-2 scroll-px-5 md:px-10 md:pb-9 md:scroll-px-10 ${tightHeader ? "md:pt-3" : "md:pt-9"}`}`}
       >
         {children}
       </div>

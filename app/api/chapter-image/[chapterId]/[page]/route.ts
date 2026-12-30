@@ -15,7 +15,7 @@ export async function GET(request: Request, { params }: Context) {
     const image = images[Number(page)];
     if (!image) return new Response(null, { status: 404 });
     const url = new URL(image);
-    if (!/^https:\/\/(official|scans)\.(lowee|lastation|leanbox|planeptune)\.us$/.test(url.origin)
+    if (!/^https:\/\/(official|scans|hot)\.(lowee|lastation|leanbox|planeptune)\.us$/.test(url.origin)
       || url.username || url.password) return new Response(null, { status: 502 });
 
     const response = await fetch(url, {

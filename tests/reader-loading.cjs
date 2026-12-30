@@ -168,6 +168,8 @@ function scenario({ atsuDown = false, atsuWorks = false, mangaId = 'al:1', chapt
       '@/lib/weebcentral': { fetchWeebPages: async () => [
         'https://official.lowee.us/example.jpg',
         'https://official.lowee.us.example.org/wrong.jpg',
+        'https://hot.planeptune.us/manga/Chainsaw-Man/0080-003.png',
+        'https://hot.planeptune.us.example.org/wrong.png',
       ] },
     });
     const serve = (page, chapterId = id) => handler.GET(new Request('https://hana.test'), {
@@ -177,16 +179,18 @@ function scenario({ atsuDown = false, atsuWorks = false, mangaId = 'al:1', chapt
     try {
       global.fetch = async (url, init) => {
         calls++;
-        assert.equal(url.href, 'https://official.lowee.us/example.jpg');
+        assert.equal(url.href, calls === 1 ? 'https://official.lowee.us/example.jpg' : 'https://hot.planeptune.us/manga/Chainsaw-Man/0080-003.png');
         assert.equal(init.redirect, 'error');
         return new Response('ok', { headers: { 'Content-Type': 'image/jpeg' } });
       };
       assert.equal((await serve('-1')).status, 400);
       assert.equal((await serve('0', '../bad')).status, 400);
       assert.equal((await serve('1')).status, 502);
-      assert.equal((await serve('2')).status, 404);
+      assert.equal((await serve('4')).status, 404);
+      assert.equal((await serve('3')).status, 502);
       assert.equal(await (await serve('0')).text(), 'ok');
-      assert.equal(calls, 1);
+      assert.equal(await (await serve('2')).text(), 'ok');
+      assert.equal(calls, 2);
       global.fetch = async () => new Response('<html>');
       assert.equal((await serve('0')).status, 502);
 

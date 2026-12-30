@@ -164,3 +164,42 @@ export async function fetchTmdbList(o: ListOptions): Promise<AnimeListResult> {
   if (!data.length && list.results?.length && page === 1) throw new Error("TMDB titles could not be loaded");
   return { data: data.slice(0, Math.max(o.perPage ?? 20, 1)), total: list.total_results ?? data.length, page, perPage: 20 };
 }
+
+
+// Keep the AniList key used by the player and library even during an upstream outage.
+export async function fetchTmdbAnime(id: number): Promise<Anime | null> {
+  if (!process.env.TMDB_ACCESS_TOKEN?.trim()) return null;
+  const ids = await loadIdMap();
+  const match = ids.tmdb[id];
+  if (!match) return null;
+  const [type, tmdbId] = match;
+  const entry = ids[type][tmdbId];
+  // A whole-show record cannot stand in for a later season or a special.
+  if (!entry || entry[0] !== id) return null;
+  const detail = await fetchDetails(type, tmdbId, true);
+  return toAnime(detail, id, entry[1], type === "movie");
+}
+
+type SearchHit = Details & { media_type: string; adult?: boolean };
+export async function searchTmdbAnime(query: string, page: number, perPage: number): Promise<AnimeListResult> {
+  const [ids, response] = await Promise.all([
+    loadIdMap(),
+    request("/search/multi", { query, page: String(page), include_adult: "false" }),
+  ]);
+  const hits = response as { results?: SearchHit[]; total_pages?: number };
+  const seen = new Set<number>();
+  const data: Anime[] = [];
+  for (const hit of hits.results ?? []) {
+    const type = hit.media_type;
+    if (hit.adult || (type !== "tv" && type !== "movie")) continue;
+    const entry = ids[type][hit.id];
+    if (!entry || seen.has(entry[0])) continue;
+    seen.add(entry[0]);
+    data.push(toAnime({
+      ...hit, name: hit.name ?? hit.title, original_name: hit.original_name ?? hit.original_title,
+      first_air_date: hit.first_air_date ?? hit.release_date,
+    }, entry[0], entry[1], type === "movie"));
+  }
+  const total = (hits.total_pages ?? 0) > page ? page * perPage + 1 : (page - 1) * perPage + data.length;
+  return { data: data.slice(0, perPage), total, page, perPage };
+}

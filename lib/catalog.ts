@@ -74,10 +74,27 @@ function normalizeSearchKey(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, " ").slice(0, 100);
 }
 
-export function fetchCachedSearchCatalog(query: string): Promise<MangaListResult> {
+// Only index results from non-adult searches, never unrestricted detail pages.
+const recentTitles = new Map<string, Manga>();
+
+export async function fetchCachedSearchCatalog(query: string): ReturnType<typeof searchAniList> {
   const key = normalizeSearchKey(query);
   if (key.length < 2) return searchAniList(query, SEARCH_POOL_SIZE);
-  return cachedSearchCatalog(key);
+  try {
+    const result = await cachedSearchCatalog(key);
+    for (const manga of result.data) {
+      recentTitles.delete(manga.id);
+      recentTitles.set(manga.id, manga);
+    }
+    while (recentTitles.size > 2000) recentTitles.delete(recentTitles.keys().next().value!);
+    return result;
+  } catch (error) {
+    const data = [...recentTitles.values()].filter(manga =>
+      [manga.title, ...(manga.altTitles ?? [])].some(title => normalizeSearchKey(title).includes(key))
+    ).slice(0, SEARCH_POOL_SIZE);
+    if (!data.length) throw error;
+    return { data, total: data.length, offset: 0, limit: SEARCH_POOL_SIZE, partial: true };
+  }
 }
 
 export function fetchCachedAuthorCatalog(author: string): Promise<AuthorSearchResult> {
@@ -117,7 +134,7 @@ async function fetchCatalogMangaUncached(id: string): Promise<Manga> {
 
 const cachedCatalogManga = stableCache(
   fetchCatalogMangaUncached,
-  ["catalog-manga-al-v6"],
+  ["catalog-manga-al-v3"],
   // AniList allows this server only 30 requests a minute; titles, covers and
   // descriptions rarely change, so refetching every 30 minutes wasted it.
   { revalidate: 21600 },

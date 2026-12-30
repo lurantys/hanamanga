@@ -1,7 +1,4 @@
-import { Suspense } from "react";
-import { withSeasons } from "@/lib/anime/anilist";
 import { animeMode } from "@/lib/anime/access";
-import type { Adaptation } from "@/lib/adaptations";
 import { Adaptations } from "@/components/Adaptations";
 import type { Metadata } from "next";
 import MangaImage from "@/components/MangaImage";
@@ -39,11 +36,6 @@ import {
 import { shareMetadata } from "@/lib/share/metadata";
 import { parseMangaId } from "@/lib/source";
 import { withDeadline } from "@/lib/deadline";
-
-async function AnimeSeasons({ items }: { items: Adaptation[] }) {
-  const titles = await withDeadline(withSeasons(items), 5000, "anime seasons").catch(() => items);
-  return <Adaptations target="anime" items={titles} />;
-}
 
 type MangaPageProps = {
   params: Promise<{ id: string }>;
@@ -292,9 +284,7 @@ export default async function MangaPage({ params }: MangaPageProps) {
   );
 
   const related = manga.adaptations?.length && animeMode() !== "off" ? (
-    <Suspense fallback={<Adaptations target="anime" items={manga.adaptations} />}>
-      <AnimeSeasons items={manga.adaptations} />
-    </Suspense>
+    <Adaptations target="anime" items={manga.adaptations} mangaId={manga.links?.al} />
   ) : null;
 
   return (

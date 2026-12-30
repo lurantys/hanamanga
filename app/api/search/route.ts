@@ -1,29 +1,13 @@
 import { NextResponse } from "next/server";
-import { stableCache } from "@/lib/stable-cache";
 import { toCardManga } from "@/lib/mangadex";
 import {
   fetchCachedAuthorCatalog,
   fetchCachedSearchCatalog,
 } from "@/lib/catalog";
-import { searchAniListStaff } from "@/lib/anilist";
 
 export const dynamic = "force-dynamic";
 
 const PAGE_LIMIT = 24;
-
-// Author matching relies on AniList staff search; when AniList is down this
-// rejects and the author section is simply omitted from the response.
-const cachedStaffSearch = stableCache(
-  async (query: string) => searchAniListStaff(query, 2),
-  ["api-search-staff"],
-  { revalidate: 300 },
-);
-
-function staffSearch(query: string) {
-  const key = query.trim().toLowerCase().replace(/\s+/g, " ").slice(0, 100);
-  if (key.length < 2) return searchAniListStaff(query, 2);
-  return cachedStaffSearch(key);
-}
 
 export async function GET(request: Request) {
   const sp = new URL(request.url).searchParams;
@@ -57,18 +41,15 @@ export async function GET(request: Request) {
         },
       );
     }
-    const [pool, staff] = await Promise.all([
-      fetchCachedSearchCatalog(q),
-      page === 1 ? staffSearch(q).catch(() => []) : Promise.resolve([]),
-    ]);
+    const pool = await fetchCachedSearchCatalog(q);
     const start = (page - 1) * PAGE_LIMIT;
     const data = pool.data.slice(start, start + PAGE_LIMIT);
     return NextResponse.json(
       // Card projection: drops descriptions so misses transfer less.
-      { data: data.map(toCardManga), total: pool.data.length, page, authors: staff },
+      { data: data.map(toCardManga), total: pool.data.length, page, authors: page === 1 ? pool.authors ?? [] : [] },
       {
         headers: {
-          "Cache-Control": "public, max-age=300, s-maxage=300, stale-while-revalidate=600",
+          "Cache-Control": pool.partial ? "no-store" : "public, max-age=300, s-maxage=300, stale-while-revalidate=600",
         },
       },
     );

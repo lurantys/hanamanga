@@ -620,24 +620,37 @@ export async function fetchAniListList(opts: {
   return { data: media.map(anilistToManga), total, offset, limit };
 }
 
+// One request per live search, including the optional author suggestions.
+const SEARCH_QUERY = /* GraphQL */ `
+  query CatalogSearch($search: String, $perPage: Int) {
+    Page(page: 1, perPage: $perPage) {
+      pageInfo { total }
+      media(type: MANGA, search: $search, sort: [SEARCH_MATCH, POPULARITY_DESC],
+            isAdult: false, format_not_in: [NOVEL, ONE_SHOT]) {
+        ${ANILIST_MEDIA_FIELDS}
+      }
+    }
+    authors: Page(page: 1, perPage: 2) {
+      staff(search: $search, sort: [SEARCH_MATCH]) { id name { full } image { large } }
+    }
+  }
+`;
+
 export async function searchAniList(
   query: string,
   limit = 24,
-): Promise<MangaListResult> {
+): Promise<MangaListResult & { authors?: AniListStaffHit[]; partial?: boolean }> {
   const trimmed = query.trim();
   if (!trimmed) return { data: [], total: 0, offset: 0, limit };
   const data = await queryAnilist<{
     Page?: { pageInfo?: { total?: number | null }; media?: AniListMedia[] | null };
-  }>(LIST_QUERY, {
-    page: 1,
-    perPage: limit,
-    search: trimmed,
-    sort: ["SEARCH_MATCH", "POPULARITY_DESC"],
-    isAdult: false,
-  });
+    authors?: { staff?: Array<{ id: number; name?: { full?: string }; image?: { large?: string } } | null> };
+  }>(SEARCH_QUERY, { perPage: limit, search: trimmed });
   const media = data.Page?.media ?? [];
   return {
     data: media.map(anilistToManga),
+    authors: data.authors?.staff?.flatMap(person => person?.name?.full
+      ? [{ id: person.id, name: person.name.full, imageUrl: person.image?.large ?? null }] : []),
     total: data.Page?.pageInfo?.total ?? media.length,
     offset: 0,
     limit,

@@ -1,9 +1,20 @@
 import { aniListWaitMs } from "@/lib/anilist";
-import { fetchAnimeById, fetchAnimeList as fetchAniListList, fetchStudioAnime, searchAnime } from "./anilist";
-import { fetchTmdbList, tmdbCanList, withBackdrop, type ListOptions } from "./tmdb";
+import { fetchAnimeById, fetchAnimeList as fetchAniListList, fetchStudioAnime, searchAnime as searchAniList } from "./anilist";
+import { fetchTmdbAnime, searchTmdbAnime, fetchTmdbList, tmdbCanList, withBackdrop, type ListOptions } from "./tmdb";
 import type { Anime, AnimeListResult } from "./types";
 
-export { fetchStudioAnime, searchAnime, withBackdrop };
+export { fetchStudioAnime, withBackdrop };
+
+export async function searchAnime(q: string, perPage = 24, page = 1): Promise<AnimeListResult> {
+  try {
+    return await searchAniList(q, perPage, page);
+  } catch (error) {
+    if (!process.env.TMDB_ACCESS_TOKEN?.trim()) throw error;
+    const result = await searchTmdbAnime(q, page, perPage);
+    if (!result.data.length) throw error;
+    return result;
+  }
+}
 
 /** TMDB fills the big lists and AniList the rest. Each covers for the other. */
 export async function fetchAnimeList(opts: ListOptions = {}): Promise<AnimeListResult> {
@@ -40,7 +51,8 @@ export function parseStudioId(value: string | null | undefined): number | null {
 
 export async function fetchAnimeByKey(key: string): Promise<Anime | null> {
   const id = parseAnimeKey(key);
-  return id === null ? null : fetchAnimeById(id);
+  if (id === null) return null;
+  return (await fetchAnimeById(id)) ?? fetchTmdbAnime(id).catch(() => null);
 }
 
 /** Tells the browser when a failed catalog request is worth repeating. */

@@ -134,13 +134,23 @@ function load(file, mocks = {}, globals = {}) {
   process.env.TMDB_ACCESS_TOKEN = 'test';
   const answers = { '/discover/tv': { results: [{ id: 95479 }, { id: 404 }, { id: 7 }], total_results: 3 },
     '/tv/95479': { id: 95479, name: 'JJK', poster_path: '/a.jpg', backdrop_path: '/b.jpg', status: 'Returning Series', number_of_episodes: 60, genres: [{ id: 16, name: 'Animation' }, { id: 1, name: 'Action & Adventure' }] } };
-  const { tmdbCanList, fetchTmdbList, withBackdrop } = load('lib/anime/tmdb.ts', {
+  const { tmdbCanList, fetchTmdbList, withBackdrop, fetchTmdbAnime, searchTmdbAnime } = load('lib/anime/tmdb.ts', {
     '@/lib/stable-cache': { stableCache: fn => fn },
     './id-map': { loadIdMap: async () => ({ ...ids, tv: { ...ids.tv, 7: [8, 1] } }) },
   }, { fetch: async url => {
     const body = answers[new URL(url).pathname.slice(2)];
     return { ok: Boolean(body), status: body ? 200 : 500, json: async () => body };
   } });
+  answers['/movie/810693'] = { id: 810693, title: 'Test Movie', release_date: '2020-01-01' };
+  assert.equal((await fetchTmdbAnime(131573)).title, 'Test Movie');
+  assert.equal(await fetchTmdbAnime(145064), null, 'never use a whole series in place of a later season');
+  answers['/search/multi'] = { results: [
+    { ...answers['/movie/810693'], media_type: 'movie' },
+    { id: 95479, media_type: 'tv', name: 'JJK' },
+    { id: 999, media_type: 'tv' }, { id: 95479, media_type: 'person' },
+  ] };
+  assert.deepEqual((await searchTmdbAnime('test', 1, 24)).data.map(item => item.key), ['al:131573', 'al:113415']);
+  delete answers['/movie/810693'];
   const { data: [card, ...others] } = await fetchTmdbList({});
   assert.equal(others.length, 0, 'unmatched and failing titles are left out');
   assert.equal(card.key, 'al:113415', 'opens season 1');

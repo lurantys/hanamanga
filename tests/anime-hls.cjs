@@ -39,8 +39,8 @@ function load(file, mocks) {
   try {
     const transport = load("lib/anime/http2-request.ts", {
       "node:dns/promises": { lookup: async () => [{ address: "203.0.113.1" }] },
-      "node:http2": { default: { connect() {
-        const session = http2.connect("http://127.0.0.1:" + server.address().port);
+      "node:http2": { default: { connect(_origin, options) {
+        const session = http2.connect("http://127.0.0.1:" + server.address().port, options);
         sessions.push(session);
         return session;
       } } },
@@ -52,6 +52,8 @@ function load(file, mocks) {
     const get = (path, opts) => GET(new Request("https://hana.test/?url=https://cdn.test" + path, opts));
     for (let i = 0; i < 10; i++) assert.equal(await (await get("/segment")).text(), "segment");
     assert.equal(sessions.length, 1);
+    assert.equal(sessions[0].localSettings.initialWindowSize, 2 * 1024 * 1024);
+    assert.ok(sessions[0].state.localWindowSize > 1024 * 1024);
     const range = await get("/range", { headers: { range: "bytes=0-2" } });
     assert.equal(range.status, 206);
     assert.equal(range.headers.get("content-range"), "bytes 0-2/7");
@@ -73,6 +75,7 @@ function load(file, mocks) {
     process.env.HANA_HLS_REUSE = "0";
     for (let i = 0; i < 2; i++) assert.equal(await (await get("/segment")).text(), "segment");
     assert.equal(sessions.length, count + 2);
+    assert.equal(sessions.at(-1).localSettings.initialWindowSize, 65535);
     const original = global.fetch;
     try {
       transport.http2Get = async () => { throw new Error("HTTP/2 unavailable"); };

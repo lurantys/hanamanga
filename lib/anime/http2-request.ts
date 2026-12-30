@@ -64,8 +64,14 @@ function takeIdle(origin: string) {
   return session.closed || session.destroyed ? undefined : session;
 }
 
-function connect(origin: string) {
-  const session = http2.connect(origin);
+// Both HTTP/2 windows limit throughput on long CDN round trips. Keep the
+// larger in-flight allowance scoped to reusable media connections.
+const MEDIA_WINDOW = 2 * 1024 * 1024;
+function connect(origin: string, media = false) {
+  const session = http2.connect(origin, media ? { settings: { initialWindowSize: MEDIA_WINDOW } } : {});
+  if (media) session.once("connect", () => {
+    if (!session.destroyed && !session.closed) session.setLocalWindowSize(MEDIA_WINDOW);
+  });
   session.unref();
   const forget = () => {
     if (idle.get(origin) === session) idle.delete(origin);
@@ -96,7 +102,7 @@ export async function http2Get(
   const { signal } = opts;
   signal?.throwIfAborted();
   const cached = opts.reuse ? takeIdle(target.origin) : undefined;
-  const session = cached ?? connect(target.origin);
+  const session = cached ?? connect(target.origin, opts.reuse);
   let receivedHeaders = false;
   return new Promise<Http2Response>((resolve, reject) => {
     let controller: ReadableStreamDefaultController<Uint8Array>;

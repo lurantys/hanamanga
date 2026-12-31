@@ -739,7 +739,7 @@ export function Player(props: PlayerProps) {
           <div key={episode.number} className="relative w-1/2 max-w-sm">
             <div className="player-title-base">{titleArt}</div>
             <div
-              className="absolute inset-0 motion-safe:transition-[clip-path] motion-safe:duration-300"
+              className="absolute inset-0 opacity-75 motion-safe:transition-[clip-path] motion-safe:duration-300"
               style={{ clipPath: `inset(0 ${100 - logoFill}% 0 0)` }}
             >
               {titleArt}

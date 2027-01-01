@@ -1,60 +1,41 @@
 <div align="center">
 
-<a href="https://hanamanga.online/">
-    <img src="./public/logo-v2.png" alt="Hana logo" title="Hana logo" width="80"/>
-</a>
+<a href="https://hanamanga.online/"><img src="public/logo-v2.png" width="76" alt="Hana logo"></a>
 
 # Hana
 
-### A modern web manga reader
+Read manga, watch anime, and pick up where you left off.
 
-Discover, read, and track manga, manhwa, manhua, and webtoons — beautifully, on any device.
+**[Read manga](https://hanamanga.online/)** &nbsp; · &nbsp; **[Watch anime](https://hanamanga.online/anime)** (invite required)
 
-[![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js&logoColor=white)](https://nextjs.org)
-[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)](https://react.dev)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind-4-38BDF8?logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
-[![Live](https://img.shields.io/badge/Live-hanamanga.online-0877d2)](https://hanamanga.online/)
-[![Last commit](https://img.shields.io/github/last-commit/lurantys/hanamanga)](https://github.com/lurantys/hanamanga)
+<img src="https://skillicons.dev/icons?i=nextjs,react,ts,tailwind,supabase,cloudflare&amp;theme=dark" height="36" alt="Next.js, React, TypeScript, Tailwind CSS, Supabase and Cloudflare">
 
 </div>
 
-![Hana desktop home page with a featured manga and Continue Reading shelf](docs/screenshots/home-desktop.png)
+![Hana Anime home with One Piece in the spotlight and the Trending Now shelf](docs/screenshots/anime.webp)
 
-## Features
+## Anime
 
-<div align="left">
+Browse seasonal releases, movies, and all-time favorites. Open a series to jump to an episode, hide spoilers, or mark a season as watched. The player remembers your preferred audio language and offers Anime4K upscaling on supported devices.
 
-* **Discover & browse** — trending, popular, and genre carousels, plus instant search and filtered browsing.
-* **Personalized home feed** — *Recommended for You* and *New Chapters* built from your library and reading history.
-* **Built-in reader** — smooth paged and webtoon modes with zoom, fit, and immersive controls.
-* **Library & Continue Reading** — pick up right where you left off; your progress stays on your device.
-* **Rich detail pages** — chapters, ratings, genres, and related titles.
-* **Source-aware** — aggregates MangaDex, Atsu, and MangaKatana and reads chapters in-app with automatic source fallback.
-* **Track & sync** — connect AniList or MyAnimeList to keep your reading lists in sync.
-* **Fast & responsive** — server-rendered with Next.js, tuned for desktop and mobile.
+## Manga
 
-</div>
+Read manga, manhwa, manhua, and webtoons page by page or in a continuous scroll. Save titles to your library, resume a chapter from home, and sync your reading list with AniList or MyAnimeList.
+
+![Dandadan hero banner above the Continue Reading shelf on Hana Manga](docs/screenshots/manga.webp)
 
 <p align="center">
-  <img src="docs/screenshots/home-mobile.png" alt="Hana mobile home page with featured manga and Continue Reading" width="300" />
-  &nbsp;&nbsp;
-  <img src="docs/screenshots/reader-mobile.png" alt="Hana mobile manga reader with chapter navigation and reading controls" width="300" />
+  <img src="docs/screenshots/mobile-detail.webp" width="30%" alt="Frieren series page with Watch Now and Add to List">
+  &nbsp;
+  <img src="docs/screenshots/mobile-episodes.webp" width="30%" alt="Frieren episode list with episode search and spoiler controls">
+  &nbsp;
+  <img src="docs/screenshots/reader-mobile.webp" width="30%" alt="Mobile manga reader with chapter navigation and reading controls">
 </p>
 
-## Try it live
+---
 
-Hana is deployed and running at **[hanamanga.online](https://hanamanga.online/)** — no setup required.
+**Contributing** · Pull requests are welcome. Please open an issue before starting a major change. See the [anime setup guide](docs/anime.md) for access and deployment details.
 
-## Contributing
+**Content** · Hana displays chapters and streams episodes from third-party providers. Rights belong to the respective creators and publishers.
 
-Pull requests are welcome. For major changes, please open an issue first to discuss what you would like to change.
-
-## Legal Notice
-
-Hana is a reader app only — it does not host, store, or distribute any manga. All titles, chapters, and images are sourced directly from third-party providers at the moment you open them, and all rights remain with their creators and publishers.
-
-© 2026 Hana. All rights reserved.
-
-## License
-
-This project is currently **unlicensed / proprietary**. All rights reserved. You may view the source, but reuse, redistribution, or modification is not permitted without explicit permission from the author.
+**License** · © 2027 Hana. All rights reserved. You may view the source. Reuse, redistribution, and modification require explicit permission from the author.

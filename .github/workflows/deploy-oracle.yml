@@ -47,4 +47,5 @@ jobs:
           } | ssh -i ~/.ssh/deploy_key "ubuntu@$HOST" '
             set -eu; umask 077; cd /srv/hana; f=.env.production.local; touch "$f"
             { grep -Ev "^(ANIME|TMDB)_" "$f" || true; cat; } > "$f.new"; mv "$f.new" "$f"'
-          ssh -i ~/.ssh/deploy_key "ubuntu@$HOST" 'bash /srv/hana/deploy/deploy.sh'
+          # Run this revision's deploy logic even when the server still has the previous script.
+          ssh -i ~/.ssh/deploy_key "ubuntu@$HOST" 'bash -c "$(cat)"' < deploy/deploy.sh

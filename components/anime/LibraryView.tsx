@@ -103,6 +103,7 @@ export function LibraryView() {
     <main className="bg-zinc-950 pb-8 lg:pb-24">
       <div className="mx-auto max-w-7xl px-5 pt-header md:px-10">
         <header className="mb-6">
+          <Link href="/anime/history" className="float-right py-1 text-sm font-semibold text-red-400 hover:text-red-300">Watch history →</Link>
           <h1 className="text-2xl font-extrabold tracking-tight text-white md:text-3xl">Library</h1>
           <p className="mt-1 text-sm text-zinc-400">
             {items.length ? "All the anime you’re following, in one place." : "Anime you save will show up here."}

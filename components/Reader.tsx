@@ -1708,7 +1708,7 @@ export function Reader({
 
           <div
             ref={contentRef}
-            className="mx-auto mt-5 flex max-w-4xl flex-col px-0 sm:px-4"
+            className="reader-intro mx-auto mt-5 flex max-w-4xl flex-col px-0 sm:px-4"
             onTouchStart={(e) => {
               const t = e.touches[0];
               webtoonTouchStartRef.current = { x: t.clientX, y: t.clientY, time: Date.now() };
@@ -1782,7 +1782,7 @@ export function Reader({
           </nav>
         </>
       ) : (
-        <div className="relative z-0">
+        <div className="reader-intro relative z-0">
           <div
             ref={pagedViewportRef}
             className={`relative z-0 flex min-h-[calc(100dvh-4rem)] items-center bg-zinc-950 px-0 py-8 sm:px-4 ${

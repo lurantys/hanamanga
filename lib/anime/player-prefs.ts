@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { accountKey, PLAYER, read, subscribe, write } from "./storage";
+import { accountKey, PLAYER, readPlayerPrefs, subscribe, write } from "./storage";
 import type { TrackId } from "./stream";
 import type { UpscalePref } from "./upscale";
 
@@ -12,6 +12,7 @@ export type SubtitleStyle = {
   lift: number; // % of the player height added below the text
 };
 export type PlayerPrefs = {
+  historyPaused: boolean;
   volume: number;
   muted: boolean;
   speed: number;
@@ -33,16 +34,14 @@ export type PlayerPrefs = {
 
 export const DEFAULT_STYLE: SubtitleStyle = { size: 1, color: "white", background: "shadow", lift: 0 };
 export const DEFAULTS: PlayerPrefs = {
-  volume: 1, muted: false, speed: 1, quality: 0, track: "ssub", audioLanguage: null, source: null,
+  historyPaused: false, volume: 1, muted: false, speed: 1, quality: 0, track: "ssub", audioLanguage: null, source: null,
   subtitles: { sub: "english", dub: "off" }, style: DEFAULT_STYLE,
   autoplayNext: true, autoSkip: false, ambient: true, upscale: "off", upscaleTo: 0,
 };
 
 let last: { stored: unknown; value: PlayerPrefs } | null = null;
 export function getPrefs(): PlayerPrefs {
-  const stored = read<Partial<PlayerPrefs> | null>(accountKey(PLAYER), null)
-    // An account starts with what this browser was using.
-    ?? read<Partial<PlayerPrefs> | null>(PLAYER, null);
+  const stored = readPlayerPrefs<Partial<PlayerPrefs>>();
   if (!stored) return DEFAULTS;
   if (last?.stored !== stored) last = { stored, value: { ...DEFAULTS, ...stored } };
   return last.value;

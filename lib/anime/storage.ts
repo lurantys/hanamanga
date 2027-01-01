@@ -9,6 +9,7 @@ import { slimAnime, type Anime } from "./types";
  * changes.
  */
 export const LIBRARY = "hana-anime:library";
+export const HISTORY = "hana-anime:history";
 export const PROGRESS = "hana-anime:progress";
 export const WATCHED = "hana-anime:watched";
 export const FINISHED = "hana-anime:finished";
@@ -94,7 +95,7 @@ export function setAnimeAccount(userId: string | null) {
 export function claimLocalLists(userId: string) {
   try {
     if (localStorage.getItem(CLAIMED)) return;
-    for (const key of [LIBRARY, PROGRESS, WATCHED, FINISHED, HERO]) {
+    for (const key of [LIBRARY, HISTORY, PROGRESS, WATCHED, FINISHED, HERO]) {
       const raw = localStorage.getItem(key);
       const own = accountKey(key, userId);
       if (raw === null || localStorage.getItem(own) !== null) continue;
@@ -184,11 +185,37 @@ export function setFinished(key: string, finished: boolean) {
   if (finished) clearProgress(key);
 }
 
+export const readPlayerPrefs = <T,>() => read<T | null>(accountKey(PLAYER), null) ?? read<T | null>(PLAYER, null);
+
+export type HistoryEntry = ProgressEntry & { artwork?: string | null; duration?: number };
+export const emptyHistory: HistoryEntry[] = [];
+export const getHistory = () => read(accountKey(HISTORY), emptyHistory);
+export function startViewing(anime: Anime, episode: number, seconds: number, duration: number, thumbnail?: string | null) {
+  if (!Number.isFinite(duration) || duration <= 0) return;
+  recordHistory(anime, episode, Math.min(seconds / duration, 1), seconds, duration, thumbnail);
+}
+
+export function removeHistory(entry?: HistoryEntry) {
+  return write(accountKey(HISTORY), entry ? getHistory().filter((item) => item !== entry) : []);
+}
+
+// Keep the most recent viewing of each episode independently of the autoplay queue.
+function recordHistory(anime: Anime, episode: number, fraction: number, seconds: number, duration?: number, thumbnail?: string | null) {
+  if (readPlayerPrefs<{ historyPaused?: boolean }>()?.historyPaused) return;
+  const entry: HistoryEntry = {
+    animeKey: anime.key, title: anime.title, format: anime.format, episodes: anime.episodes,
+    artwork: thumbnail || anime.bannerUrl || anime.coverUrl, episode, fraction,
+    seconds: Math.round(seconds), duration: duration ? Math.round(duration) : undefined, updatedAt: Date.now(),
+  };
+  write(accountKey(HISTORY), [entry, ...getHistory().filter((item) => item.animeKey !== anime.key || item.episode !== episode)]);
+}
+
 /** `finishedAt` replaces the usual 90% when a scene follows the ending. */
-type Position = { episode: number; seconds: number; duration: number; finishedAt?: number };
-export function savePosition(anime: Anime, { episode, seconds, duration, finishedAt }: Position) {
+type Position = { episode: number; seconds: number; duration: number; thumbnail?: string | null; finishedAt?: number };
+export function savePosition(anime: Anime, { episode, seconds, duration, thumbnail, finishedAt }: Position) {
   if (!duration) return;
   const fraction = Math.min(1, seconds / duration);
+  recordHistory(anime, episode, fraction, seconds, duration, thumbnail);
   // Rewatching a finished episode must not lose its check mark.
   const done = isWatched(getWatched(anime.key), episode) || (finishedAt === undefined ? fraction >= WATCHED_AT : seconds >= finishedAt);
   patchWatched(anime.key, { [episode]: { f: done ? 1 : Math.min(fraction, WATCHED_AT - 0.01), s: Math.round(seconds) } });
@@ -199,7 +226,8 @@ export function savePosition(anime: Anime, { episode, seconds, duration, finishe
 }
 
 /** An episode played to the end: queue the next one, or finish the title. */
-export function completeEpisode(anime: Anime, episode: number, next: number | null) {
+export function completeEpisode(anime: Anime, episode: number, next: number | null, duration?: number, thumbnail?: string | null) {
+  recordHistory(anime, episode, 1, duration || 0, duration, thumbnail);
   patchWatched(anime.key, { [episode]: { f: 1, s: 0 } });
   if (next !== null) {
     putProgress({

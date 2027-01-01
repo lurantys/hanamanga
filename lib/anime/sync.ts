@@ -1,7 +1,7 @@
 import { createClient } from "../supabase/client";
 import { DEFAULTS, type PlayerPrefs } from "./player-prefs";
 import {
-  accountKey, claimLocalLists, FINISHED, forgetAccount, LIBRARY, PLAYER, PROGRESS, read, setAnimeAccount, subscribe,
+  accountKey, claimLocalLists, FINISHED, HISTORY, type HistoryEntry, forgetAccount, LIBRARY, PLAYER, PROGRESS, read, setAnimeAccount, subscribe,
   WATCHED, watchStatusOf, write, type ProgressEntry, type SavedAnime, type WatchedLists, type WatchStatus,
 } from "./storage";
 import type { Anime } from "./types";
@@ -85,6 +85,22 @@ const progress: Table = {
   keepLocal: (local, remote) => (local.updated_at as number) > (remote.updated_at as number),
 };
 
+const history: Table = {
+  name: "hana_anime_history",
+  columns: ["anime_id", "episode", "entry"],
+  id: ["anime_id", "episode"],
+  read: (userId) => read<HistoryEntry[]>(accountKey(HISTORY, userId), []).map((entry) => ({
+    anime_id: entry.animeKey, episode: entry.episode, entry,
+  })),
+  apply(userId, changes) {
+    const key = accountKey(HISTORY, userId);
+    const list = read<HistoryEntry[]>(key, []).filter((item) => !changes.has(JSON.stringify([item.animeKey, item.episode])));
+    for (const row of changes.values()) if (row) list.push(row.entry as HistoryEntry);
+    return write(key, list.sort((a, b) => b.updatedAt - a.updatedAt));
+  },
+  keepLocal: (local, remote) => (local.entry as HistoryEntry).updatedAt > (remote.entry as HistoryEntry).updatedAt,
+};
+
 const watched: Table = {
   name: "hana_anime_watched",
   columns: ["anime_id", "episode", "fraction", "seconds"],
@@ -110,7 +126,7 @@ const watched: Table = {
 };
 
 /** Volume, picture quality and upscaling depend on the device, so they stay on it. */
-const SHARED_PREFS = ["speed", "track", "audioLanguage", "source", "subtitles", "style", "autoplayNext", "autoSkip"] as const;
+const SHARED_PREFS = ["speed", "track", "audioLanguage", "source", "subtitles", "style", "autoplayNext", "autoSkip", "historyPaused"] as const;
 
 const settings: Table = {
   name: "hana_anime_settings",
@@ -132,7 +148,7 @@ const settings: Table = {
   keepLocal: () => false,
 };
 
-const TABLES = [library, progress, watched, settings];
+const TABLES = [library, progress, watched, settings, history];
 
 /* ---------- fingerprints ---------- */
 

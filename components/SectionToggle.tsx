@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { Segments } from "./Segments";
+import { startTransition, useEffect, useOptimistic } from "react";
 import { useAnimeUnlocked, useSection, type Section } from "@/lib/anime/section";
 import { focusRing } from "@/lib/ui";
 
@@ -20,29 +21,33 @@ function counterpart(pathname: string, to: Section): string {
 export function SectionToggle({ className = "" }: { className?: string }) {
   const { section, pathname } = useSection();
   const unlocked = useAnimeUnlocked();
+  const router = useRouter();
+  const [selected, select] = useOptimistic(section);
   if (!unlocked) return null;
   return (
-    <nav aria-label="Switch between manga and anime" className={`relative grid h-9 grid-cols-2 rounded-full border border-white/10 bg-zinc-900/60 p-1 text-xs font-semibold leading-none ${className}`}>
-      <span
-        aria-hidden
-        className="absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-zinc-100 transition-transform duration-[520ms] ease-(--spring)"
-        style={{ transform: `translateX(${section === "anime" ? 100 : 0}%)` }}
-      />
-      {SECTIONS.map(({ id, label }) => (
-        <Link
-          key={id}
-          href={counterpart(pathname, id)}
-          prefetch={false}
-          aria-current={section === id ? "true" : undefined}
-          onClick={(event) => {
-            window.localStorage.setItem(LAST_SECTION, id);
-            if (id === section) event.preventDefault();
-          }}
-          className={`relative flex items-center justify-center rounded-full px-3 transition-colors duration-200 ${focusRing} ${section === id ? "text-zinc-950" : "text-zinc-400 hover:text-white"}`}
-        >
-          {label}
-        </Link>
-      ))}
+    <nav aria-label="Switch between manga and anime" className={className}>
+      <Segments className="grid h-9 grid-cols-2 rounded-full border border-white/10 bg-zinc-900/60 p-1 text-xs font-semibold leading-none">
+        {SECTIONS.map(({ id, label }) => (
+          <Link
+            key={id}
+            href={counterpart(pathname, id)}
+            prefetch={false}
+            aria-current={selected === id ? "true" : undefined}
+            onNavigate={(event) => {
+              event.preventDefault();
+              if (id === selected) return;
+              try { window.localStorage.setItem(LAST_SECTION, id); } catch { /* Storage may be disabled. */ }
+              startTransition(() => {
+                select(id);
+                router.push(counterpart(pathname, id));
+              });
+            }}
+            className={`relative flex items-center justify-center rounded-full px-3 transition-colors duration-200 ${focusRing} ${selected === id ? "text-zinc-950" : "text-zinc-400 hover:text-white"}`}
+          >
+            {label}
+          </Link>
+        ))}
+      </Segments>
     </nav>
   );
 }

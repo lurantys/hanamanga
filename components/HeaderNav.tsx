@@ -2,7 +2,8 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useSection } from "@/lib/anime/section";
+import { useTargetPath } from "@/lib/pending-path";
+import { sectionOf, useAnimeUnlocked, useSection } from "@/lib/anime/section";
 
 const LINKS = [
   { path: "", label: "Home" },
@@ -13,6 +14,8 @@ const LINKS = [
 /** Wordmark and links for whichever side of Hana is open. */
 export function HeaderNav() {
   const { section, base, pathname } = useSection();
+  const unlocked = useAnimeUnlocked();
+  const showHistory = sectionOf(useTargetPath()) === "anime";
   return (
     <>
       <Link href={base || "/"} className="-translate-y-0.5 flex h-12 items-center gap-2" aria-label={section === "anime" ? "Hana Anime home" : "Hana home"}>
@@ -20,10 +23,11 @@ export function HeaderNav() {
         <span className="header-wordmark font-heading text-xl font-bold leading-none text-zinc-50 md:text-2xl">Hana</span>
       </Link>
       <nav aria-label="Main" className="hidden h-12 items-center gap-5 text-sm font-medium leading-none text-zinc-300 lg:flex">
-        {LINKS.map(({ path, label }) => {
-          const href = `${base}${path}` || "/";
+        {(unlocked || section === "anime" ? [...LINKS, { path: "/history", label: "History" }] : LINKS).map(({ path, label }) => {
+          const history = path === "/history";
+          const href = history ? "/anime/history" : `${base}${path}` || "/";
           const active = pathname === href;
-          return (
+          const link = (
             <Link
               key={label}
               href={href}
@@ -34,6 +38,12 @@ export function HeaderNav() {
             >
               {label}
             </Link>
+          );
+          if (!history) return link;
+          return (
+            <span key={label} inert={!showHistory} className="header-history" data-open={showHistory}>
+              {link}
+            </span>
           );
         })}
       </nav>

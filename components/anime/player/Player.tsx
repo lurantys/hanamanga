@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import type Hls from "hls.js";
 import { audioLanguage, preferredAudio, DEFAULT_STYLE, setPrefs, usePrefs, type PlayerPrefs } from "@/lib/anime/player-prefs";
-import { completeEpisode, getWatched, isWatched, saveHeroSnapshot, savePosition } from "@/lib/anime/storage";
+import { completeEpisode, getWatched, isWatched, saveHeroSnapshot, savePosition, startViewing } from "@/lib/anime/storage";
 import { finishedAt, mergeSkips } from "@/lib/anime/skips";
 import type { Playback, StreamSource, TrackId } from "@/lib/anime/stream";
 import { isMovie, watchTitle, type Anime, type EpisodeInfo, type SkipSegment } from "@/lib/anime/types";
@@ -297,7 +297,7 @@ export function Player(props: PlayerProps) {
     // Opening an episode is not watching it.
     if (v.currentTime < 5) return;
     lastSave.current = Date.now();
-    savePosition(anime, { episode: episode.number, seconds: v.currentTime, duration: v.duration, finishedAt: finishedAt(skips, v.duration) });
+    savePosition(anime, { thumbnail: episode.thumbnailUrl, episode: episode.number, seconds: v.currentTime, duration: v.duration, finishedAt: finishedAt(skips, v.duration) });
   }
 
   /** Runs every frame while playing: progress bar, subtitles and skip button. */
@@ -708,7 +708,11 @@ export function Player(props: PlayerProps) {
             if (loaded.current && v && !v.ended) { wantPlay.current = false; save(true); }
           }}
           onLoadedData={() => setFrameReady(true)}
-          onPlaying={() => { setFrameReady(true); setWaiting(false); }}
+          onPlaying={({ currentTarget }) => {
+            setFrameReady(true);
+            setWaiting(false);
+            startViewing(anime, episode.number, currentTarget.currentTime, currentTarget.duration, episode.thumbnailUrl);
+          }}
           onCanPlay={() => setWaiting(false)}
           onWaiting={() => setWaiting(true)}
           onSeeked={() => sync()}
@@ -723,7 +727,7 @@ export function Player(props: PlayerProps) {
               }
             }
           }}
-          onEnded={() => { completeEpisode(anime, episode.number, next?.number ?? null); setPlaying(false); setEnded(true); }}
+          onEnded={() => { completeEpisode(anime, episode.number, next?.number ?? null, videoRef.current?.duration, episode.thumbnailUrl); setPlaying(false); setEnded(true); }}
         >
           {subtitle && <track key={subtitle.url} ref={subtitleRef} kind="subtitles" src={subtitle.url} srcLang={subtitle.lang} label={subtitle.label} onLoad={() => sync()} onError={() => say("Subtitles didn’t load. Another server may have them.")} />}
         </video>

@@ -29,6 +29,7 @@ function loader(mocks, globals = {}) {
 
 /* ---------- a small Supabase ---------- */
 const UNIQUE = {
+  hana_anime_history: ['user_id', 'anime_id', 'episode'],
   hana_anime_library: ['user_id', 'anime_id'], hana_anime_progress: ['user_id', 'anime_id'],
   hana_anime_watched: ['user_id', 'anime_id', 'episode'], hana_anime_settings: ['user_id'],
 };
@@ -108,6 +109,19 @@ const mine = (table, user) => db[table].filter((row) => row.user_id === user);
 const titles = (b) => b.storage.getLibrary().map((a) => a.key);
 
 async function accounts() {
+  const guest = browser();
+  guest.prefs.setPrefs({ historyPaused: true });
+  guest.storage.savePosition(show(7), { episode: 1, seconds: 60, duration: 120 });
+  guest.storage.completeEpisode(show(7), 1, 2);
+  assert.equal(guest.storage.getHistory().length, 0);
+  assert.equal(guest.storage.getProgress('al:7').episode, 2);
+  guest.prefs.setPrefs({ historyPaused: false });
+  guest.storage.completeEpisode(show(7), 2, 3);
+  assert.deepEqual(guest.storage.getHistory().map(e => e.episode), [2]);
+  guest.storage.removeHistory();
+  assert.equal(guest.storage.getHistory().length, 0);
+  assert.equal(guest.storage.getProgress('al:7').episode, 3);
+
   // Lists from before accounts: no dates, no status, newest first.
   const phone = browser(new Map([
     ['hana-anime:library', JSON.stringify([show(2), show(1)])],
@@ -115,6 +129,7 @@ async function accounts() {
     ['hana-anime:watched', JSON.stringify({ 'al:2': { 1: { f: 1, s: 0 }, 2: { f: 1, s: 1300 }, 3: { f: 0.123456, s: 170 }, 4: { f: 0, s: 0 } } })],
     ['hana-anime:finished', JSON.stringify({ 'al:1': 9 })],
   ]));
+  phone.storage.savePosition(show(2), { episode: 3, seconds: 170, duration: 1400 });
   await phone.signIn('ann');
   assert.deepEqual(titles(phone), ['al:2', 'al:1'], 'existing lists move into the account');
   assert.equal(phone.store.has('hana-anime:library'), false);
@@ -125,6 +140,7 @@ async function accounts() {
   await laptop.signIn('ann');
   assert.deepEqual(titles(laptop), ['al:2', 'al:1']);
   assert.equal(laptop.storage.getProgress('al:2').seconds, 170);
+  assert.equal(laptop.storage.getHistory().find(e => e.animeKey === 'al:2').seconds, 170);
   assert.equal(laptop.storage.isFinished('al:1'), true);
   assert.equal(laptop.storage.isWatched(laptop.storage.getWatched('al:2'), 2), true);
 
@@ -146,6 +162,14 @@ async function accounts() {
   await laptop.sync.pushAnime();
   await wait(700);
   assert.equal(laptop.storage.getWatchStatus('al:3'), 'finished');
+  const movies = laptop.storage.getHistory().filter(e => e.animeKey === 'al:3');
+  assert.equal(movies.length, 1);
+  assert.equal(movies[0].fraction, 1);
+  laptop.storage.removeHistory(movies[0]);
+  await laptop.sync.pushAnime();
+  await wait(700);
+  assert.ok(!phone.storage.getHistory().some(e => e.animeKey === 'al:3'));
+  assert.equal(phone.storage.isFinished('al:3'), true);
   assert.deepEqual(titles(phone).sort(), ['al:2', 'al:3'], 'removals reach the other device');
   assert.equal(phone.storage.isFinished('al:1'), false);
   assert.ok(phone.sent() > 0, 'AniList and MAL are told about it');

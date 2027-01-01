@@ -8,11 +8,12 @@ type EmptyStateProps = {
   /** Action buttons/links rendered under the description. */
   action?: ReactNode;
   className?: string;
+  framed?: boolean;
 };
 
 /**
  * Single empty-state pattern used by every list/grid across the app:
- * boxed card, centered stack, consistent type scale.
+ * optional frame, centered stack, consistent type scale.
  */
 export function EmptyState({
   art,
@@ -20,10 +21,11 @@ export function EmptyState({
   description,
   action,
   className = "",
+  framed = true,
 }: EmptyStateProps) {
   return (
     <div
-      className={`flex flex-col items-center gap-4 rounded-2xl border border-zinc-800 bg-zinc-900/60 px-6 py-16 text-center ${className}`}
+      className={`flex flex-col items-center gap-4 ${framed ? "rounded-2xl border border-zinc-800 bg-zinc-900/60 px-6 py-16" : "py-8"} text-center ${className}`}
     >
       {art}
       <h2 className="text-xl font-bold tracking-tight text-white">{title}</h2>

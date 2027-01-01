@@ -12,24 +12,40 @@ Read manga, watch anime, and pick up where you left off.
 
 </div>
 
-![Hana Anime home with One Piece in the spotlight and the Trending Now shelf](docs/screenshots/anime.webp)
+## Manga
+
+Read manga, manhwa, manhua, and webtoons page by page or in a continuous scroll. Save titles to your library, resume a chapter from home, and sync your reading list with AniList or MyAnimeList.
+
+<p align="center">
+  <img src="docs/screenshots/manga.webp" width="100%" alt="Dandadan banner and Continue Reading shelf">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/manga-detail.webp" width="100%" alt="Dandadan series details and related titles">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/manga-mobile.webp" width="32%" alt="Continue reading Dandadan on mobile">
+  &nbsp;
+  <img src="docs/screenshots/reader-mobile.webp" width="32%" alt="Manga reader with chapter navigation">
+</p>
 
 ## Anime
 
 Browse seasonal releases, movies, and all-time favorites. Open a series to jump to an episode, hide spoilers, or mark a season as watched. The player remembers your preferred audio language and offers Anime4K upscaling on supported devices.
 
-## Manga
-
-Read manga, manhwa, manhua, and webtoons page by page or in a continuous scroll. Save titles to your library, resume a chapter from home, and sync your reading list with AniList or MyAnimeList.
-
-![Dandadan hero banner above the Continue Reading shelf on Hana Manga](docs/screenshots/manga.webp)
+<p align="center">
+  <img src="docs/screenshots/anime.webp" width="100%" alt="One Piece spotlight and trending anime">
+</p>
 
 <p align="center">
-  <img src="docs/screenshots/mobile-detail.webp" width="30%" alt="Frieren series page with Watch Now and Add to List">
+  <img src="docs/screenshots/player.webp" width="100%" alt="Frieren on screen with playback controls and the episode list">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/mobile-detail.webp" width="32%" alt="Frieren series details on mobile">
   &nbsp;
-  <img src="docs/screenshots/mobile-episodes.webp" width="30%" alt="Frieren episode list with episode search and spoiler controls">
-  &nbsp;
-  <img src="docs/screenshots/reader-mobile.webp" width="30%" alt="Mobile manga reader with chapter navigation and reading controls">
+  <img src="docs/screenshots/mobile-episodes.webp" width="32%" alt="Episode list and spoiler controls">
 </p>
 
 ---

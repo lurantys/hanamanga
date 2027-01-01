@@ -150,9 +150,7 @@ export function EpisodeList({ animeKey, coverUrl, episodes, movie = false }: { a
                 prefetch={false}
                 className={`flex gap-3.5 rounded-xl focus:ring-2 focus:ring-white/70 sm:block ${focusRing}`}
               >
-                <div className={`episode-still relative aspect-video w-36 shrink-0 overflow-hidden rounded-xl bg-zinc-800 ring-1 sm:w-full ${
-                  current === episode.number ? "ring-red-500/70" : "ring-white/10"
-                }`}>
+                <div className="episode-still relative aspect-video w-36 shrink-0 overflow-hidden rounded-xl bg-zinc-800 ring-1 ring-white/10 sm:w-full">
                   {hidden && <span className="absolute inset-0 grid place-items-center text-xs font-medium text-zinc-300">Preview hidden</span>}
                   {!hidden && image && (
                     <Image

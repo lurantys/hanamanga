@@ -559,10 +559,10 @@ export default function AccountContent() {
           info="Reading and completion counts include titles outside your saved library."
           libraryHref="/library"
           stats={[
-            { value: libraryStats.total, label: "Titles saved", icon: "bookmark" },
-            { value: libraryStats.reading, label: "Currently reading", icon: "book" },
-            { value: libraryStats.finished, label: "Completed", icon: "check" },
-            { value: libraryStats.chapters, label: "Chapters read", icon: "pages" },
+            { value: libraryStats.total, label: "Titles saved", icon: "bookmark", filter: "saved" },
+            { value: libraryStats.reading, label: "Currently reading", icon: "book", filter: "reading" },
+            { value: libraryStats.finished, label: "Completed", icon: "check", filter: "finished" },
+            { value: libraryStats.chapters, label: "Chapters read", icon: "pages", filter: "chapters" },
           ]}
         />
         {animeUnlocked && (
@@ -572,10 +572,10 @@ export default function AccountContent() {
             info="Anime and movies. Watching and completion counts include titles outside your saved library."
             libraryHref="/anime/library"
             stats={[
-              { value: animeStats.total, label: "Titles saved", icon: "bookmark" },
-              { value: animeStats.watching, label: "Currently watching", icon: "play" },
-              { value: animeStats.finished, label: "Completed", icon: "check" },
-              { value: animeStats.episodes, label: "Episodes watched", icon: "episodes" },
+              { value: animeStats.total, label: "Titles saved", icon: "bookmark", filter: "saved" },
+              { value: animeStats.watching, label: "Currently watching", icon: "play", filter: "watching" },
+              { value: animeStats.finished, label: "Completed", icon: "check", filter: "finished" },
+              { value: animeStats.episodes, label: "Episodes watched", icon: "episodes", filter: "episodes" },
             ]}
           />
         )}
@@ -739,7 +739,7 @@ function StatsSection({ id, title, info, libraryHref, stats }: {
   title: string;
   info: string;
   libraryHref: string;
-  stats: { value: number; label: string; icon: string }[];
+  stats: { value: number; label: string; icon: string; filter: string }[];
 }) {
   return (
     <section className="mt-10" aria-labelledby={id}>
@@ -752,21 +752,21 @@ function StatsSection({ id, title, info, libraryHref, stats }: {
           Open library <span aria-hidden>↗</span>
         </Link>
       </div>
-      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {stats.map(({ value, label, icon }) => (
-          <div key={label} className={`${card} p-4 sm:p-5`}>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {stats.map(({ value, label, icon, filter }) => (
+          <Link key={label} href={`${libraryHref}?filter=${filter}`} className={`${card} p-4 transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-red-500 sm:p-5`}>
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-red-500/10 text-red-400 ring-1 ring-inset ring-red-500/20">
               <StatIcon name={icon} />
             </span>
             <div className="mt-5 flex flex-col-reverse gap-1">
-              <dt className="text-xs text-zinc-400">{label}</dt>
-              <dd className="text-3xl font-semibold leading-none tracking-tight tabular-nums text-white sm:text-4xl">
+              <span className="text-xs text-zinc-400">{label}</span>
+              <span className="text-3xl font-semibold leading-none tracking-tight tabular-nums text-white sm:text-4xl">
                 {value.toLocaleString("en")}
-              </dd>
+              </span>
             </div>
-          </div>
+          </Link>
         ))}
-      </dl>
+      </div>
     </section>
   );
 }

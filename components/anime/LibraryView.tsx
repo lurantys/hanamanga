@@ -1,11 +1,12 @@
 "use client";
 
+import { useLibraryFilter } from "@/lib/use-library-filter";
 import { Segments } from "@/components/Segments";
 import Image from "next/image";
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import {
-  clearProgress, EMPTY, getFinished, getLibrary, getProgressList, removeFromLibrary, setFinished,
+  clearProgress, getAllWatched, isWatched, type WatchedLists, EMPTY, getFinished, getLibrary, getProgressList, removeFromLibrary, setFinished,
   subscribe, watchHref, watchStatusOf, type ProgressEntry, type WatchStatus,
 } from "@/lib/anime/storage";
 import { ratingTextClass, ratingTier } from "@/lib/rating";
@@ -20,12 +21,16 @@ import { BrowseIcon, CheckIcon, CloseIcon, SearchIcon } from "@/components/icons
 import { RouteSkeleton } from "./RouteSkeleton";
 import { StarRating } from "@/components/StarRating";
 
+const NO_EPISODES: WatchedLists = {};
+
 type Item = { anime: Anime; status: WatchStatus; progress: ProgressEntry | null };
-type Filter = "all" | WatchStatus;
+type Filter = "saved" | "episodes" | "all" | WatchStatus;
 
 const FILTERS: { key: Filter; label: string }[] = [
   { key: "all", label: "Library" }, { key: "to_watch", label: "To Watch" },
   { key: "watching", label: "Watching" }, { key: "finished", label: "Watched" },
+  { key: "saved", label: "Saved" },
+  { key: "episodes", label: "Episodes watched" },
 ];
 const SORTS = [
   { key: "added", label: "Recently added" }, { key: "watched", label: "Recently watched" },
@@ -40,8 +45,9 @@ export function LibraryView() {
   const library = useSyncExternalStore(subscribe, getLibrary, () => EMPTY.library);
   const progress = useSyncExternalStore(subscribe, getProgressList, () => EMPTY.progress);
   const finished = useSyncExternalStore(subscribe, getFinished, () => EMPTY.finished);
+  const watched = useSyncExternalStore(subscribe, getAllWatched, () => NO_EPISODES);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useLibraryFilter(FILTERS);
   const [sort, setSort] = useState("added");
   const [view, setView] = useState<"grid" | "list">("grid");
 
@@ -55,20 +61,28 @@ export function LibraryView() {
     const started = progress
       .filter((p) => !library.some((a) => a.key === p.animeKey))
       .map((p): Item => ({
-        anime: { key: p.animeKey, id: 0, title: p.title, coverUrl: p.coverUrl, genres: [] }, progress: p, status: "watching",
+        anime: { key: p.animeKey, id: 0, title: p.title, coverUrl: p.coverUrl, genres: [] }, progress: p, status: finished[p.animeKey] ? "finished" : "watching",
       }));
     return [...saved, ...started];
   }, [library, progress, finished]);
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = items.filter((i) => (filter === "all" || i.status === filter) && (!q || i.anime.title.toLowerCase().includes(q)));
+    const list = items.filter(({ anime, status }, index) => {
+      if (q && !anime.title.toLowerCase().includes(q)) return false;
+      if (filter === "saved") return index < library.length;
+      if (filter === "episodes") {
+        const episodes = watched[anime.key] ?? {};
+        return Object.keys(episodes).some((n) => isWatched(episodes, Number(n)));
+      }
+      return filter === "all" || status === filter;
+    });
     if (sort === "title") list.sort((a, b) => a.anime.title.localeCompare(b.anime.title));
     if (sort === "rating") list.sort((a, b) => rating10(b.anime) - rating10(a.anime));
     if (sort === "released") list.sort((a, b) => (b.anime.seasonYear ?? 0) - (a.anime.seasonYear ?? 0));
     if (sort === "watched") list.sort((a, b) => (b.progress?.updatedAt ?? 0) - (a.progress?.updatedAt ?? 0));
     return list;
-  }, [items, filter, query, sort]);
+  }, [items, filter, query, sort, library.length, watched]);
 
   if (!hydrated) return <RouteSkeleton kind="library" />;
 
@@ -121,7 +135,7 @@ export function LibraryView() {
               />
             </div>
             <Segments className="flex rounded-full border border-white/10 bg-zinc-900/60 p-1 backdrop-blur-xl">
-              {FILTERS.map((option) => (
+              {FILTERS.filter(({ key }) => key === filter || (key !== "saved" && key !== "episodes")).map((option) => (
                 <button
                   key={option.key} type="button" aria-pressed={filter === option.key}
                   onClick={() => changeCollection(() => setFilter(option.key))}

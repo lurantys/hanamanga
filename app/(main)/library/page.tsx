@@ -1,6 +1,7 @@
 "use client";
 
 import { bubble } from "@/components/motion";
+import { useLibraryFilter } from "@/lib/use-library-filter";
 import { Segments } from "@/components/Segments";
 import { changeCollection } from "@/components/collectionMotion";
 
@@ -17,6 +18,7 @@ import {
   type LibraryEntry,
 } from "@/lib/library";
 import {
+  getReadSnapshot, subscribeReadState,
   getFinishedSnapshot,
   markMangaRead,
   markMangaUnread,
@@ -37,6 +39,9 @@ import { ratingTextClass, ratingTier } from "@/lib/rating";
 import { SearchIcon } from "@/components/icons";
 import { EmptyState } from "@/components/EmptyState";
 import { CustomSelect } from "@/components/CustomSelect";
+
+const emptyRead: ReturnType<typeof getReadSnapshot> = {};
+const getServerSnapshotForRead = () => emptyRead;
 
 const EMPTY_LIBRARY_SNAPSHOT = {};
 
@@ -64,13 +69,15 @@ function getContinueServerSnapshot(): ProgressEntry[] {
 
 type SortKey = "added" | "updated" | "title" | "rating" | "released";
 type View = "grid" | "list";
-type FilterKey = "all" | "to_read" | "reading" | "finished";
+type FilterKey = "saved" | "chapters" | "all" | "to_read" | "reading" | "finished";
 
 const FILTERS: { key: FilterKey; label: string }[] = [
   { key: "all", label: "Library" },
   { key: "to_read", label: "To Read" },
   { key: "reading", label: "Reading" },
   { key: "finished", label: "Read" },
+  { key: "saved", label: "Saved" },
+  { key: "chapters", label: "Chapters read" },
 ];
 
 const SORTS: { key: SortKey; label: string }[] = [
@@ -556,7 +563,8 @@ export default function LibraryPage() {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("added");
   const [view, setView] = useState<View>("grid");
-  const [filter, setFilter] = useState<FilterKey>("all");
+  const read = useSyncExternalStore(subscribeReadState, getReadSnapshot, getServerSnapshotForRead);
+  const [filter, setFilter] = useLibraryFilter(FILTERS);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -564,6 +572,8 @@ export default function LibraryPage() {
       if (term && !manga.title.toLowerCase().includes(term)) return false;
       const isRead = Boolean(finished[manga.id]);
       const status = isRead ? "read" : (library[manga.id]?.status ?? (progress[manga.id] ? "reading" : "to_read"));
+      if (filter === "saved") return Boolean(library[manga.id]);
+      if (filter === "chapters") return Object.keys(read[manga.id] ?? {}).length > 0;
       if (filter === "finished") return status === "read";
       if (filter === "reading") return status === "reading";
       if (filter === "to_read") return status === "to_read";
@@ -593,14 +603,15 @@ export default function LibraryPage() {
           return bTime - aTime;
         });
     }
-  }, [allEntries, query, sort, progress, finished, filter, library]);
+  }, [allEntries, query, sort, progress, finished, filter, library, read]);
 
   const extraReading = useMemo(
     () =>
       continueList.filter(
-        (entry) => !library[entry.mangaId] && !finished[entry.mangaId],
+        (entry) => !library[entry.mangaId] && !finished[entry.mangaId] &&
+          (filter !== "chapters" || Object.keys(read[entry.mangaId] ?? {}).length > 0),
       ),
-    [continueList, library, finished],
+    [continueList, library, finished, filter, read],
   );
 
   const toolbarVisible = allEntries.length > 0 || extraReading.length > 0;
@@ -636,7 +647,7 @@ export default function LibraryPage() {
           </div>
 
           <Segments className="flex rounded-full border border-white/10 bg-zinc-900/60 p-1 backdrop-blur-xl">
-            {FILTERS.map((option) => (
+            {FILTERS.filter(({ key }) => key === filter || (key !== "saved" && key !== "chapters")).map((option) => (
               <button
                 key={option.key}
                 type="button"
@@ -761,7 +772,7 @@ export default function LibraryPage() {
               </>
             }
           />
-        ) : filtered.length === 0 && (filter !== "reading" || extraReading.length === 0) ? (
+        ) : filtered.length === 0 && ((filter !== "reading" && filter !== "chapters") || extraReading.length === 0) ? (
           query ? (
             <EmptyState
               art={
@@ -907,7 +918,7 @@ export default function LibraryPage() {
                 />
               );
             })}
-            {filter === "reading" &&
+            {(filter === "reading" || filter === "chapters") &&
               extraReading.map((entry) => {
                 const pct = Math.round(
                   (entry.mangaFraction ?? entry.scrollFraction) * 100,
@@ -988,7 +999,7 @@ export default function LibraryPage() {
                 />
               );
             })}
-            {filter === "reading" &&
+            {(filter === "reading" || filter === "chapters") &&
               extraReading.map((entry) => {
                 const pct = Math.round(
                   (entry.mangaFraction ?? entry.scrollFraction) * 100,

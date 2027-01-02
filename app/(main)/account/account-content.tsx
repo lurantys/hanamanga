@@ -74,6 +74,7 @@ const PROVIDERS: {
 function useIntegrationStatus(
   provider: string,
   refreshKey: number,
+  preview: boolean,
 ): IntegrationState {
   const [state, setState] = useState<IntegrationState>({
     status: "checking",
@@ -81,6 +82,7 @@ function useIntegrationStatus(
   });
 
   useEffect(() => {
+    if (preview) return;
     let cancelled = false;
     void fetch(`/api/integrations/${provider}/status`)
       .then(async (res) => {
@@ -102,9 +104,9 @@ function useIntegrationStatus(
     return () => {
       cancelled = true;
     };
-  }, [provider, refreshKey]);
+  }, [provider, refreshKey, preview]);
 
-  return state;
+  return preview ? { status: "idle", syncedAt: null } : state;
 }
 
 /** The service no longer accepts the saved login; only signing in there again fixes it. */
@@ -188,15 +190,17 @@ const subscribe = () => () => {};
 const clientSnapshot = () => true;
 const serverSnapshot = () => false;
 
-export default function AccountContent() {
+export default function AccountContent({ localPreview = false }: { localPreview?: boolean } = {}) {
   const hydrated = useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot);
   const auth = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const previewMode = searchParams.get("preview") === "1";
+  const previewMode = localPreview || searchParams.get("preview") === "1";
   const previewUser = {
     id: "hana-local-preview",
     email: "reader@hana.local",
+    created_at: "2025-06-01T00:00:00Z",
+    email_confirmed_at: "2025-06-01T00:00:00Z",
     user_metadata: { display_name: "Hana Reader" },
     identities: [{ provider: "email" }, { provider: "google" }]
   } as unknown as User;
@@ -207,14 +211,14 @@ export default function AccountContent() {
     ? async () => ({ error: "Preview mode: profile changes are disabled." })
     : auth.updateDisplayName;
   const avatar = useProviderAvatar(previewMode ? null : user?.id ?? null);
-  const importOk = searchParams.get("import");
+  const importOk = previewMode ? null : searchParams.get("import");
   const error = searchParams.get("error");
   const importCount = searchParams.get("count");
 
   const [refreshKey, setRefreshKey] = useState(0);
   const [now, setNow] = useState(() => Date.now());
-  const anilist = useIntegrationStatus("anilist", refreshKey);
-  const mal = useIntegrationStatus("mal", refreshKey);
+  const anilist = useIntegrationStatus("anilist", refreshKey, previewMode);
+  const mal = useIntegrationStatus("mal", refreshKey, previewMode);
   const [syncing, setSyncing] = useState(false);
   const [syncResult, setSyncResult] = useState<string | null>(null);
   const [lastSummary, setLastSummary] = useState<SyncSummary | null>(null);
@@ -224,10 +228,12 @@ export default function AccountContent() {
   const [nameValue, setNameValue] = useState("");
   const [nameSaving, setNameSaving] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
-  const [libraryStats, setLibraryStats] = useState({ total: 0, reading: 0, finished: 0, chapters: 0 });
+  const [localStats, setLibraryStats] = useState({ total: 0, reading: 0, finished: 0, chapters: 0 });
 
   const animeUnlocked = useAnimeUnlocked();
-  const animeStats = useAnimeStats();
+  const watchStats = useAnimeStats();
+  const animeStats = localPreview ? { total: 76, watching: 6, finished: 38, episodes: 924 } : watchStats;
+  const libraryStats = localPreview ? { total: 128, reading: 14, finished: 57, chapters: 1842 } : localStats;
   const displayName = getDisplayName(user);
   const readerSettings = useSyncExternalStore(
     subscribeReaderSettings,
@@ -379,18 +385,22 @@ export default function AccountContent() {
 
   return (
     <main className="min-h-screen bg-[#09090b] pb-24">
-      <div className="mx-auto max-w-5xl px-4 pt-header sm:px-6 lg:px-8">
-        <header className="relative">
+      <div className="mx-auto max-w-6xl px-4 pt-header sm:px-6 lg:px-8">
+        <header className="relative isolate overflow-hidden rounded-2xl bg-zinc-900 ring-1 ring-inset ring-white/10">
           <div
             aria-hidden
-            className="relative h-36 overflow-hidden rounded-3xl bg-zinc-900 sm:h-44"
+            className="absolute inset-0 -z-10 bg-white"
           >
-            {hydrated && <AccountBanner />}
+            <div className="absolute inset-x-0 top-0 h-40 sm:inset-y-0 sm:left-[22%] sm:h-auto">
+              {hydrated && <AccountBanner />}
+            </div>
+            <div className="absolute inset-0 bg-gradient-to-r from-red-600 via-red-500/40 to-transparent mix-blend-multiply" />
+            <div className="absolute inset-0 bg-[linear-gradient(180deg,transparent_0px,#101012_160px)] sm:bg-[linear-gradient(90deg,#101012_2%,rgba(16,16,18,.88)_32%,transparent_80%),linear-gradient(0deg,rgba(0,0,0,.8),transparent_65%)]" />
           </div>
 
-          <div className="relative mt-4 flex flex-col gap-5 px-1 sm:flex-row sm:items-end sm:justify-between sm:px-6">
-            <div className="-ml-1 flex min-w-0 items-start gap-4 sm:-ml-6 sm:gap-5">
-              <span className="-mt-14 flex h-24 w-24 shrink-0 sm:-mt-16 items-center justify-center overflow-hidden rounded-3xl bg-zinc-900 text-2xl font-bold text-zinc-200 shadow-2xl shadow-black/60 ring-4 ring-[#09090b] sm:h-28 sm:w-28">
+          <div className="relative flex min-h-64 flex-col justify-end gap-5 p-5 pt-32 sm:flex-row sm:items-end sm:justify-between sm:p-8">
+            <div className="flex min-w-0 items-start gap-3 sm:items-center sm:gap-5">
+              <span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-zinc-900 text-2xl font-bold text-zinc-200 shadow-2xl shadow-black/60 ring-4 ring-[#09090b] sm:h-28 sm:w-28">
                 {avatar?.url ? (
                   <Image
                     src={avatar.url}
@@ -407,7 +417,7 @@ export default function AccountContent() {
               </span>
               <div className="min-w-0 flex-1 pb-1">
                 <div className="flex items-center gap-1.5">
-                  <h1 className="truncate text-3xl font-bold tracking-tight text-white sm:text-4xl">
+                  <h1 className="truncate text-2xl font-extrabold tracking-tight text-white drop-shadow-lg sm:text-4xl lg:text-5xl">
                     {displayName ?? "Account"}
                   </h1>
                   <button
@@ -418,7 +428,7 @@ export default function AccountContent() {
                       setNameError(null);
                     }}
                     aria-label="Edit display name"
-                    className="rounded-md p-1.5 text-zinc-500 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+                    className="shrink-0 rounded-md bg-black/40 p-1.5 text-zinc-300 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
                   >
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden>
                       <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
@@ -491,7 +501,7 @@ export default function AccountContent() {
               </div>
             </div>
             <button
-              onClick={handleSync}
+              onClick={previewMode ? () => setSyncResult("Cloud sync is disabled in preview mode.") : handleSync}
               disabled={syncing}
               className="inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-full bg-white px-4 py-2 text-sm font-semibold text-zinc-950 shadow-lg shadow-black/40 transition-colors hover:bg-white/85 disabled:cursor-not-allowed disabled:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[#09090b] sm:mb-1 sm:self-end"
             >
@@ -565,7 +575,7 @@ export default function AccountContent() {
             { value: libraryStats.chapters, label: "Chapters read", icon: "pages", filter: "chapters" },
           ]}
         />
-        {animeUnlocked && (
+        {(animeUnlocked || localPreview) && (
           <StatsSection
             id="watching-stats-heading"
             title="Watching stats"
@@ -582,7 +592,7 @@ export default function AccountContent() {
 
         <div className="mt-10 grid gap-4 lg:grid-cols-2 lg:gap-5">
           <section className={`${card} min-w-0 p-5 sm:p-6`} aria-labelledby="account-details-heading">
-            <h2 id="account-details-heading" className="text-base font-semibold text-white">Account details</h2>
+            <h2 id="account-details-heading" className="text-lg font-bold tracking-tight text-white">Account details</h2>
             <p className="mt-1 text-sm text-zinc-400">Your profile and sign-in information.</p>
             <dl className="mt-5 divide-y divide-white/[0.06]">
               {[
@@ -625,14 +635,14 @@ export default function AccountContent() {
           </section>
 
           <section className={`${card} flex min-w-0 flex-col p-5 sm:p-6`} aria-labelledby="connected-lists-heading">
-            <h2 id="connected-lists-heading" className="text-base font-semibold text-white">Connected lists</h2>
+            <h2 id="connected-lists-heading" className="text-lg font-bold tracking-tight text-white">Connected lists</h2>
             <p className="mt-1 text-sm text-zinc-400">Two-way sync with AniList and MyAnimeList.</p>
-            <div className="mt-5 space-y-3">
+            <div inert={previewMode} className="mt-5 space-y-3">
               {PROVIDERS.map((config) => (
                 <IntegrationRow
                   key={config.provider}
                   {...config}
-                  description={`Sync your ${animeUnlocked ? "manga and anime lists" : "manga list"} both ways.`}
+                  description={`Sync your ${animeUnlocked || localPreview ? "manga and anime lists" : "manga list"} both ways.`}
                   state={config.provider === "anilist" ? anilist : mal}
                   rejected={loginRejected(lastSummary?.providers.find((p) => p.provider === config.provider)?.error)}
                   now={now}
@@ -647,7 +657,7 @@ export default function AccountContent() {
         </div>
 
         <section className={`${card} mt-5 p-5 sm:p-6`} aria-labelledby="reader-preferences-heading">
-          <h2 id="reader-preferences-heading" className="text-base font-semibold text-white">Reader preferences</h2>
+          <h2 id="reader-preferences-heading" className="text-lg font-bold tracking-tight text-white">Reader preferences</h2>
           <p className="mt-1 text-sm text-zinc-400">Choose how you like to read. Changes save automatically.</p>
           <div className="mt-6 grid gap-6 lg:grid-cols-[3fr_2fr]">
             <SegmentedControl
@@ -744,7 +754,7 @@ function StatsSection({ id, title, info, libraryHref, stats }: {
   return (
     <section className="mt-10" aria-labelledby={id}>
       <div className="mb-3 flex items-center justify-between gap-3 px-1">
-        <h2 id={id} className="flex items-center gap-1.5 text-sm font-semibold text-white">
+        <h2 id={id} className="flex items-center gap-2 text-xl font-extrabold tracking-tight text-white before:h-5 before:w-1 before:rounded-full before:bg-red-500">
           {title}
           <InfoTip text={info} />
         </h2>
@@ -752,15 +762,15 @@ function StatsSection({ id, title, info, libraryHref, stats }: {
           Open library <span aria-hidden>↗</span>
         </Link>
       </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4">
         {stats.map(({ value, label, icon, filter }) => (
-          <Link key={label} href={`${libraryHref}?filter=${filter}`} className={`${card} p-4 transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-red-500 sm:p-5`}>
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-red-500/10 text-red-400 ring-1 ring-inset ring-red-500/20">
+          <Link key={label} href={`${libraryHref}?filter=${filter}`} className={`${card} group relative overflow-hidden bg-gradient-to-br from-white/[0.035] to-transparent p-4 transition-colors hover:bg-red-500/10 hover:ring-red-500/40 focus-visible:outline-2 focus-visible:outline-red-500 sm:p-5`}>
+            <span className="absolute right-3 top-4 text-red-400 transition-transform group-hover:scale-110 sm:right-5 sm:top-5">
               <StatIcon name={icon} />
             </span>
-            <div className="mt-5 flex flex-col-reverse gap-1">
+            <div className="flex flex-col-reverse gap-2">
               <span className="text-xs text-zinc-400">{label}</span>
-              <span className="text-3xl font-semibold leading-none tracking-tight tabular-nums text-white sm:text-4xl">
+              <span className="relative w-fit max-w-full break-all pr-6 text-3xl font-extrabold leading-none tracking-tight tabular-nums text-white sm:text-4xl">
                 {value.toLocaleString("en")}
               </span>
             </div>
@@ -771,9 +781,9 @@ function StatsSection({ id, title, info, libraryHref, stats }: {
   );
 }
 
-const card = "rounded-2xl bg-white/[0.025] ring-1 ring-inset ring-white/[0.06]";
+const card = "rounded-2xl bg-[#141416] ring-1 ring-inset ring-white/[0.08]";
 const badge =
-  "inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] px-2.5 py-1 text-xs text-zinc-300 ring-1 ring-inset ring-white/[0.08] backdrop-blur";
+  "inline-flex items-center gap-1.5 rounded-full bg-black/50 px-2.5 py-1 text-xs text-zinc-300 ring-1 ring-inset ring-white/[0.08] backdrop-blur";
 
 function InfoTip({ text }: { text: string }) {
   return (
